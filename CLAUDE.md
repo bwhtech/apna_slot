@@ -17,6 +17,10 @@ Guidelines for writing good code for a developer:
     Explain only what's absolutely needed in inline comments.
     Actual changes explanation can be part of commit message. 
 
+## DocType 
+
+* Use column breaks and tab breaks to create user friendly doctype forms
+
 ## Skills
 
 Always load frappe-app-dev and frappe-ui skills before any implementation
