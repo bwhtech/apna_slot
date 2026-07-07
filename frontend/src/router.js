@@ -16,7 +16,12 @@ export const router = createRouter({
     {
       path: '/v/:slug/book',
       name: 'Book',
-      component: () => import('./pages/BookStub.vue'),
+      component: () => import('./pages/Checkout.vue'),
+    },
+    {
+      path: '/v/:slug/confirmed/:order',
+      name: 'Confirmed',
+      component: () => import('./pages/Confirmation.vue'),
     },
     {
       path: '/manage',

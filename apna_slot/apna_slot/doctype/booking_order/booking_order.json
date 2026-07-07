@@ -9,9 +9,12 @@
   "venue",
   "customer_name",
   "customer_phone",
+  "customer_email",
+  "customer",
   "status",
   "total_amount",
   "hold_expires_at",
+  "confirmed_on",
   "payment"
  ],
  "fields": [
@@ -43,6 +46,18 @@
    "label": "Customer Phone"
   },
   {
+   "fieldname": "customer_email",
+   "fieldtype": "Data",
+   "label": "Customer Email",
+   "options": "Email"
+  },
+  {
+   "fieldname": "customer",
+   "fieldtype": "Link",
+   "label": "Customer",
+   "options": "User"
+  },
+  {
    "default": "Held",
    "fieldname": "status",
    "fieldtype": "Select",
@@ -60,6 +75,11 @@
    "fieldname": "hold_expires_at",
    "fieldtype": "Datetime",
    "label": "Hold Expires At"
+  },
+  {
+   "fieldname": "confirmed_on",
+   "fieldtype": "Datetime",
+   "label": "Confirmed On"
   },
   {
    "fieldname": "payment",

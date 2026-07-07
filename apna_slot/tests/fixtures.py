@@ -46,8 +46,8 @@ def make_resource(venue, status="Active"):
 	return resource.name
 
 
-def customer():
-	return {"name": "Test Customer", "phone": "9999999999"}
+def customer(email=None):
+	return {"name": "Test Customer", "phone": "9999999999", "email": email}
 
 
 def line(resource, date, slot):

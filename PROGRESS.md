@@ -12,7 +12,7 @@ model / mechanisms are in [`specs/00-architecture.md`](specs/00-architecture.md)
 | **0** | [Tracer bullet](specs/phase-0-tracer-bullet.md) — end-to-end thread + slot lock | ✅ |
 | **1** | [Publisher venue management](specs/phase-1-publisher-venue-management.md) | ✅ |
 | **2** | [Public venue page & availability](specs/phase-2-public-venue-availability.md) | ✅ |
-| **3** | [Booking, locking & mock payment](specs/phase-3-booking-locking-payment.md) | ⬜ |
+| **3** | [Booking, locking & mock payment](specs/phase-3-booking-locking-payment.md) | ✅ |
 | **4** | [Notifications, reviews & dashboard](specs/phase-4-notifications-reviews-dashboard.md) — MVP complete | ⬜ |
 | **5** | [Roadmap / deferred](specs/phase-5-roadmap-deferred.md) | ⏸ post-MVP |
 
@@ -48,14 +48,18 @@ Thinnest thread; validates the spine (slot-lock + server pricing) before widenin
 - [x] Tests: pricing math, closed/special-hours, past-slot exclusion, unpublished 404 (13 new, 30 total green)
 - [x] Acceptance: weekend-evening price stacking, Closed day msg, Special Hours override, unpublished "not available" (agent-browser e2e)
 
-## Phase 3 — Booking, locking & mock payment ⬜
+## Phase 3 — Booking, locking & mock payment ✅
 
-- [ ] `booking.py` / `booking_order.py` controllers (amount, slot_key, status sync)
-- [ ] `hold_slots` multi-slot all-or-nothing · `confirm_payment` · `create_account_from_order`
-- [ ] `tasks.py::expire_holds` scheduler (cron `* * * * *`) + hooks
-- [ ] Checkout `/v/:slug/book`, confirmation `/v/:slug/confirmed/:order`, 10-min countdown
-- [ ] Tests: single + multi happy path, all-or-nothing, concurrency race, expiry
-- [ ] Acceptance (see spec)
+- [x] `booking.py` (validate derives end_time + amount via pricing + slot_key) / `booking_order.py`
+      (`recompute_total`, `sync_status` keeps lines in lockstep with the order)
+- [x] `hold_slots` multi-slot all-or-nothing (+ `taken` list) · `confirm_payment` (guards) ·
+      `create_account_from_order` · `get_order` (confirmation payload)
+- [x] `tasks.py::expire_holds` scheduler (cron `* * * * *`) wired in `hooks.py`
+- [x] Checkout `/v/:slug/book`, mock gateway + 10-min countdown, confirmation `/v/:slug/confirmed/:order`
+- [x] Tests: single + multi happy path, all-or-nothing (no partial order), held-slot lock, duplicate
+      reject, expiry frees slots, confirm-after-expiry reject, account linking (7 new, 37 total green)
+- [x] Acceptance: multi-slot select → hold → mock pay → Confirmed; both slots lock, third stays free;
+      account links `customer` (agent-browser e2e green)
 
 ## Phase 4 — Notifications, reviews & dashboard ⬜
 
@@ -70,6 +74,25 @@ Thinnest thread; validates the spine (slot-lock + server pricing) before widenin
 ## Log
 
 _Newest first. One line per meaningful step (spec committed, phase started/shipped, decisions)._
+
+- **2026-07-07** — Phase 3 shipped. Booking Order gains `customer_email`/`customer`/`confirmed_on`.
+  `Booking.validate` now owns derivation (end_time from start + weekday slot duration; amount
+  recomputed via pricing engine; slot_key active/inactive from status). `BookingOrder.recompute_total`
+  + `sync_status(status, **fields)` move the order and every line together (re-saving each line rewrites
+  its slot_key → locks or frees). `hold_slots` validates venue Published + each slot legal + no dupes,
+  then all-or-nothing insert under a savepoint (unique index → rollback → `{ok:False,
+  reason:"slots_taken", taken:[…]}`); `confirm_payment` guards (own Pending payment, order Held, before
+  `hold_expires_at`); added `create_account_from_order` + `get_order`. `tasks.expire_holds` (cron
+  `* * * * *`) expires lapsed holds + marks payment Failed. Frontend: `Checkout` (editable cart + guest
+  form → hold), `MockGateway` (10-min countdown + "Pay ₹X (mock)"), `Confirmation` (summary + create-
+  account dialog); BookStub removed; routes `/v/:slug/book` + `/v/:slug/confirmed/:order`. 7 new tests
+  (37 total green); agent-browser e2e green (2-slot order → pay → both slots locked, third free; account
+  links customer). Deviations: (1) no `useCall` in this frappe-ui — kept `call`. (2) added `get_order`
+  guest API (not in spec) for the confirmation payload; hold returns `expires_in` seconds so the client
+  countdown avoids parsing naive server datetimes. (3) end_time/amount derivation moved out of the API
+  into `Booking.validate` (single source of truth). (4) `create_account_from_order` inherits Frappe
+  password-strength rules (weak passwords → 417). (5) built SPA is gitignored — run
+  `yarn --cwd frontend build`.
 
 - **2026-07-07** — Phase 2 shipped. Full pricing engine (`compute_price` surcharge loop: day-type
   + time-band, additive); slot engine gains exceptions (Closed / Special Hours override) +

@@ -152,6 +152,13 @@ has_permission = {
 # Scheduled Tasks
 # ---------------
 
+# Free lapsed 10-minute holds every minute (Phase 3).
+scheduler_events = {
+	"cron": {
+		"* * * * *": ["apna_slot.tasks.expire_holds"],
+	},
+}
+
 # scheduler_events = {
 # 	"all": [
 # 		"apna_slot.tasks.all"
