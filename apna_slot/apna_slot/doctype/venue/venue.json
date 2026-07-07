@@ -6,14 +6,38 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
+  "details_tab",
   "venue_name",
+  "publisher",
   "slug",
   "status",
+  "published_on",
+  "column_break_identity",
+  "city",
+  "contact_phone",
   "base_price",
   "currency",
-  "weekly_availability"
+  "about_section",
+  "address",
+  "description",
+  "rules",
+  "cover_section",
+  "cover_image",
+  "gallery_tab",
+  "gallery",
+  "availability_tab",
+  "weekly_availability",
+  "exceptions_section",
+  "availability_exceptions",
+  "pricing_tab",
+  "pricing_rules"
  ],
  "fields": [
+  {
+   "fieldname": "details_tab",
+   "fieldtype": "Tab Break",
+   "label": "Details"
+  },
   {
    "fieldname": "venue_name",
    "fieldtype": "Data",
@@ -22,10 +46,19 @@
    "reqd": 1
   },
   {
+   "fieldname": "publisher",
+   "fieldtype": "Link",
+   "label": "Publisher",
+   "options": "User",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
    "fieldname": "slug",
    "fieldtype": "Data",
    "in_list_view": 1,
    "label": "Slug",
+   "read_only": 1,
    "unique": 1
   },
   {
@@ -34,7 +67,29 @@
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Status",
-   "options": "Draft\nPublished\nUnpublished"
+   "options": "Draft\nPublished\nUnpublished",
+   "read_only": 1
+  },
+  {
+   "fieldname": "published_on",
+   "fieldtype": "Datetime",
+   "label": "Published On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_identity",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "city",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "City"
+  },
+  {
+   "fieldname": "contact_phone",
+   "fieldtype": "Data",
+   "label": "Contact Phone"
   },
   {
    "fieldname": "base_price",
@@ -50,15 +105,83 @@
    "label": "Currency"
   },
   {
+   "fieldname": "about_section",
+   "fieldtype": "Section Break",
+   "label": "About"
+  },
+  {
+   "fieldname": "address",
+   "fieldtype": "Small Text",
+   "label": "Address"
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Text Editor",
+   "label": "Description"
+  },
+  {
+   "fieldname": "rules",
+   "fieldtype": "Text Editor",
+   "label": "Booking Rules"
+  },
+  {
+   "fieldname": "cover_section",
+   "fieldtype": "Section Break",
+   "label": "Cover"
+  },
+  {
+   "fieldname": "cover_image",
+   "fieldtype": "Attach Image",
+   "label": "Cover Image"
+  },
+  {
+   "fieldname": "gallery_tab",
+   "fieldtype": "Tab Break",
+   "label": "Gallery"
+  },
+  {
+   "fieldname": "gallery",
+   "fieldtype": "Table",
+   "label": "Gallery",
+   "options": "Venue Gallery"
+  },
+  {
+   "fieldname": "availability_tab",
+   "fieldtype": "Tab Break",
+   "label": "Availability"
+  },
+  {
    "fieldname": "weekly_availability",
    "fieldtype": "Table",
    "label": "Weekly Availability",
    "options": "Venue Weekly Availability"
+  },
+  {
+   "fieldname": "exceptions_section",
+   "fieldtype": "Section Break",
+   "label": "Date Exceptions"
+  },
+  {
+   "fieldname": "availability_exceptions",
+   "fieldtype": "Table",
+   "label": "Availability Exceptions",
+   "options": "Venue Availability Exception"
+  },
+  {
+   "fieldname": "pricing_tab",
+   "fieldtype": "Tab Break",
+   "label": "Pricing"
+  },
+  {
+   "fieldname": "pricing_rules",
+   "fieldtype": "Table",
+   "label": "Pricing Rules",
+   "options": "Venue Pricing Rule"
   }
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-07-07 00:00:00",
+ "modified": "2026-07-07 12:00:00",
  "modified_by": "Administrator",
  "module": "Apna Slot",
  "name": "Venue",
@@ -74,6 +197,17 @@
    "read": 1,
    "report": 1,
    "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Venue Publisher",
    "share": 1,
    "write": 1
   }

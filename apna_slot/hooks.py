@@ -126,13 +126,16 @@ app_license = "mit"
 # -----------
 # Permissions evaluated in scripted ways
 
-# permission_query_conditions = {
-# 	"Event": "frappe.desk.doctype.event.event.get_permission_query_conditions",
-# }
-#
-# has_permission = {
-# 	"Event": "frappe.desk.doctype.event.event.has_permission",
-# }
+# Scope publishers to their own venues + resources (System Managers unscoped).
+permission_query_conditions = {
+	"Venue": "apna_slot.permissions.venue_query",
+	"Venue Resource": "apna_slot.permissions.venue_resource_query",
+}
+
+has_permission = {
+	"Venue": "apna_slot.permissions.has_venue_permission",
+	"Venue Resource": "apna_slot.permissions.has_venue_resource_permission",
+}
 
 # Document Events
 # ---------------
@@ -170,9 +173,12 @@ app_license = "mit"
 # Website
 # -------
 
-# Serve the Vue SPA for every public venue route.
+# One SPA (www/v.html) serves both route groups; vue-router dispatches by path.
+# `/manage` is the publisher app (login-gated in the SPA); `/v` is the public page.
 website_route_rules = [
 	{"from_route": "/v/<path:app_path>", "to_route": "v"},
+	{"from_route": "/manage/<path:app_path>", "to_route": "v"},
+	{"from_route": "/manage", "to_route": "v"},
 ]
 
 # Testing

@@ -1,0 +1,56 @@
+{
+ "actions": [],
+ "creation": "2026-07-07 00:00:00",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "date",
+  "exception_type",
+  "open_time",
+  "close_time"
+ ],
+ "fields": [
+  {
+   "fieldname": "date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Date",
+   "reqd": 1
+  },
+  {
+   "default": "Closed",
+   "fieldname": "exception_type",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Exception Type",
+   "options": "Closed\nSpecial Hours"
+  },
+  {
+   "depends_on": "eval:doc.exception_type == 'Special Hours'",
+   "fieldname": "open_time",
+   "fieldtype": "Time",
+   "in_list_view": 1,
+   "label": "Open Time"
+  },
+  {
+   "depends_on": "eval:doc.exception_type == 'Special Hours'",
+   "fieldname": "close_time",
+   "fieldtype": "Time",
+   "in_list_view": 1,
+   "label": "Close Time"
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-07-07 00:00:00",
+ "modified_by": "Administrator",
+ "module": "Apna Slot",
+ "name": "Venue Availability Exception",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

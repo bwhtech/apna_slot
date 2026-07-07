@@ -47,29 +47,32 @@ in `hooks.py` `permission_query_conditions` + `has_permission` (00-architecture 
 
 ## Frontend
 
-Publisher SPA routes (00-architecture §6): `/app` and `/app/venues/:name`.
+Publisher SPA routes (00-architecture §6): `/manage` and `/manage/venues/:name` (`/app` is Frappe
+Desk — see architecture §6).
 
 - **Auth gate:** unauthenticated → redirect to Frappe login; authenticated non-publisher →
-  prompt/assign publisher role.
-- **My Venues** (`/app`): `DesktopShell` + `List`/`ListRow` of the publisher's venues (name,
-  city, status badge, resource count). "New Venue" → `Dialog` with `FormControl` for name →
-  creates via `useDoc`/`useCall`, routes to editor. Data via `useList('Venue', …)`.
-- **Venue editor** (`/app/venues/:name`): `useDoc('Venue', name)` with sections:
-  - **Details** — `venue_name`, `city`, `address`, `contact_phone`, `base_price`; `Editor`
-    (from `frappe-ui/editor`) for `description` and `rules`; cover image upload.
+  `become_publisher` self-assigns the Venue Publisher role.
+- **My Venues** (`/manage`): top-bar `ManageShell` + `divide-y` rows of the publisher's venues
+  (name, city, status badge, resource count). "New Venue" → `Dialog` with `FormControl` for
+  name + base price → creates via `call('frappe.client.insert')`, routes to editor.
+- **Venue editor** (`/manage/venues/:name`): loads via `call('frappe.client.get')` into a
+  reactive doc, saved via `call('frappe.client.save')`, with tabbed sections:
+  - **Details** — `venue_name`, `city`, `address`, `contact_phone`, `base_price`; `textarea`
+    for `description` and `rules` (rich `Editor` deferred); cover image upload (`FileUploader`).
   - **Gallery** — add/remove images (`gallery` child rows).
   - **Resources** — inline list to add/rename/toggle resources (`Venue Resource` docs linked to
     this venue).
   - **Availability** — 7 weekday rows (open/close/slot length, `is_open` toggle) + an
     exceptions sub-list (date, type, hours).
   - **Pricing** — base price + a table of pricing rules (label, day-type, time band, surcharge).
-  - **Publish** — status pill + Publish/Unpublish button (`dialog.confirm`), and the shareable
+  - **Publish** — status pill + Publish/Unpublish button (`confirmDialog`), and the shareable
     URL (`/v/:slug`) shown with copy-to-clipboard once Published.
-- Writes use `immediate: false` + explicit `submit()` (frappe-ui rule 5).
+- Doc I/O uses imperative `call('frappe.client.…')`; publish/unpublish call the whitelisted
+  `apna_slot.api.publisher` wrappers (accept `str | int` names).
 
 ## Acceptance criteria
 
-- A new user can become a publisher and reach `/app`.
+- A new user can become a publisher and reach `/manage`.
 - Creating a venue auto-generates a unique slug; two venues named the same get distinct slugs.
 - A venue with resources + open weekdays + base price can be Published; `published_on` set;
   shareable URL shown. Missing resource or all-closed week blocks publish with a clear error.

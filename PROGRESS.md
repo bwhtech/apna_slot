@@ -10,7 +10,7 @@ model / mechanisms are in [`specs/00-architecture.md`](specs/00-architecture.md)
 | Phase | Slice | Status |
 |---|---|---|
 | **0** | [Tracer bullet](specs/phase-0-tracer-bullet.md) — end-to-end thread + slot lock | ✅ |
-| **1** | [Publisher venue management](specs/phase-1-publisher-venue-management.md) | ⬜ |
+| **1** | [Publisher venue management](specs/phase-1-publisher-venue-management.md) | ✅ |
 | **2** | [Public venue page & availability](specs/phase-2-public-venue-availability.md) | ⬜ |
 | **3** | [Booking, locking & mock payment](specs/phase-3-booking-locking-payment.md) | ⬜ |
 | **4** | [Notifications, reviews & dashboard](specs/phase-4-notifications-reviews-dashboard.md) — MVP complete | ⬜ |
@@ -30,15 +30,15 @@ Thinnest thread; validates the spine (slot-lock + server pricing) before widenin
 - [x] Tests: slot-gen unit, hold→confirm integration, slots_taken race, agent-browser e2e
 - [x] Acceptance: seeded venue books one slot → Confirmed → slot shows unavailable
 
-## Phase 1 — Publisher venue management ⬜
+## Phase 1 — Publisher venue management ✅
 
-- [ ] Full Venue + Venue Resource + all child tables (gallery, exceptions, pricing rules)
-- [ ] Venue Publisher role + signup handler
-- [ ] `venue.py`: slug de-dupe, publish/unpublish state machine, seed 7 weekday rows
-- [ ] `permissions.py` + hooks: `venue_query`, `venue_resource_query`, `has_permission`
-- [ ] Publisher SPA: `/app` (My Venues), `/app/venues/:name` (editor)
-- [ ] Tests: slug uniqueness, publish guards, cross-publisher isolation
-- [ ] Acceptance (see spec)
+- [x] Full Venue + Venue Resource + all child tables (gallery, exceptions, pricing rules); tab/column breaks
+- [x] Venue Publisher role (pre-model-sync patch) + `become_publisher` self-service onboarding
+- [x] `venue.py`: slug de-dupe, publish/unpublish state machine, seed 7 weekday rows
+- [x] `permissions.py` + hooks: `venue_query`, `venue_resource_query`, `has_permission`
+- [x] Publisher SPA: `/manage` (My Venues), `/manage/venues/:name` (editor, 6 tabs)
+- [x] Tests: slug uniqueness, publish guards, cross-publisher isolation (11 new, 17 total green)
+- [x] Acceptance: website user → publisher → create → edit → add resource → publish → public page shows it (agent-browser e2e)
 
 ## Phase 2 — Public venue page & availability ⬜
 
@@ -71,6 +71,22 @@ Thinnest thread; validates the spine (slot-lock + server pricing) before widenin
 
 _Newest first. One line per meaningful step (spec committed, phase started/shipped, decisions)._
 
+- **2026-07-07** — Phase 1 shipped. Full Venue schema (7 new fields + gallery/exceptions/pricing
+  child tables, tab/column breaks) + Venue Resource `category`/`sort_order`; 3 new child DocTypes;
+  `Venue Publisher` role via pre-model-sync patch; `venue.py` (slug de-dupe, seed weekdays,
+  publish/unpublish guards); `permissions.py` (`venue_query`/`venue_resource_query` + `has_permission`)
+  wired in hooks; `api/publisher.py` (get_current_publisher / become_publisher / publish_venue /
+  unpublish_venue); publisher SPA at `/manage` (`ManageShell`, `MyVenues`, `VenueEditor` + 6 tab
+  components). 11 new tests (17 total green); agent-browser e2e passes end-to-end.
+  Deviations: (1) publisher app at **`/manage`** not `/app` — `/app` is Frappe Desk; one www page
+  (`v.html`) serves both `/v` and `/manage`, vue-router dispatches by path. (2) frappe-ui 0.1.278:
+  `Dialog` uses `v-model` + `:options.title` (not `v-model:open`); imperative confirm is
+  `confirmDialog` (not `dialog.confirm`), needs `<Dialogs />` mounted; no `frappe-ui/list` subpath
+  so lists are `divide-y` rows. (3) doc I/O via imperative `call('frappe.client.get|save|insert|
+  delete', …)` — note it's `frappe.client.get`, there is no `get_doc`. (4) publish/unpublish
+  wrappers accept `str | int` (autoincrement `name` arrives as a number → strict type-annotated
+  args otherwise 417). (5) description/rules use `textarea` (rich `Editor` deferred). (6)
+  lightweight top-bar `ManageShell` instead of full `DesktopShell` (2-page app).
 - **2026-07-07** — Phase 0 shipped. 6 DocTypes + `slot_key` unique index; `engine/slots.py`
   + `engine/pricing.py`; guest `api/public.py` (get_public_venue / get_slots / hold_slots /
   confirm_payment); Vue SPA at `/v/:slug`. 6 tests green; agent-browser e2e passes

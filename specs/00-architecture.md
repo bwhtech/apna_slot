@@ -312,12 +312,13 @@ One **Vite + Vue 3 + frappe-ui** SPA at `apna_slot/frontend`, bootstrapped per t
 - `/v/:slug/book` — checkout: guest details, price summary, mock payment, hold countdown.
 - `/v/:slug/confirmed/:booking` — confirmation + optional "create account".
 
-**Publisher (Frappe login gated):**
-- `/app` — My Venues list.
-- `/app/venues/:name` — venue editor (details · resources · weekly availability · exceptions ·
+**Publisher (Frappe login gated) — served under `/manage`** (`/app` is Frappe Desk; a website
+route rule there would shadow it, so the publisher SPA lives at `/manage`):
+- `/manage` — My Venues list.
+- `/manage/venues/:name` — venue editor (details · resources · weekly availability · exceptions ·
   pricing · publish toggle).
-- `/app/bookings` — bookings calendar/list.
-- `/app/dashboard` — earnings & upcoming (Phase 4).
+- `/manage/bookings` — bookings calendar/list.
+- `/manage/dashboard` — earnings & upcoming (Phase 4).
 
 **Conventions (from frappe-ui skill):** `DesktopShell` frame for the publisher app; `List` /
 `ListRow` for lists; `FormControl` / `TextInput` / `Select` / `Dialog` for forms; data via
@@ -326,8 +327,9 @@ one-shot UI; **semantic tokens only** (`bg-surface-*`, `text-ink-*`, `border-out
 color = `variant` + `theme`.
 
 **Serving:** build assets emitted into `apna_slot/public/frontend`; `website_route_rules` in
-`hooks.py` map `/v/<path>` and `/app/<path>` to the SPA's `index.html`. Publisher routes check
-session and redirect to Frappe login when unauthenticated.
+`hooks.py` map both `/v/<path>` and `/manage/<path>` to the single built web page (`www/v.html`),
+and vue-router dispatches by path. Publisher routes check session and redirect to Frappe login
+when unauthenticated.
 
 ---
 

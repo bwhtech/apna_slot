@@ -8,7 +8,9 @@
   "naming_series",
   "resource_name",
   "venue",
-  "status"
+  "category",
+  "status",
+  "sort_order"
  ],
  "fields": [
   {
@@ -35,17 +37,29 @@
    "reqd": 1
   },
   {
+   "fieldname": "category",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Category"
+  },
+  {
    "default": "Active",
    "fieldname": "status",
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Status",
    "options": "Active\nInactive"
+  },
+  {
+   "default": "0",
+   "fieldname": "sort_order",
+   "fieldtype": "Int",
+   "label": "Sort Order"
   }
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-07-07 00:00:00",
+ "modified": "2026-07-07 12:00:00",
  "modified_by": "Administrator",
  "module": "Apna Slot",
  "name": "Venue Resource",
@@ -61,6 +75,17 @@
    "read": 1,
    "report": 1,
    "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Venue Publisher",
    "share": 1,
    "write": 1
   }

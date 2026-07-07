@@ -1,4 +1,9 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { ensurePublisher } from './publisher'
+
+async function manageGuard() {
+  return (await ensurePublisher()) ? true : false
+}
 
 export const router = createRouter({
   history: createWebHistory(),
@@ -7,6 +12,19 @@ export const router = createRouter({
       path: '/v/:slug',
       name: 'Venue',
       component: () => import('./pages/VenuePage.vue'),
+    },
+    {
+      path: '/manage',
+      name: 'MyVenues',
+      component: () => import('./pages/MyVenues.vue'),
+      beforeEnter: manageGuard,
+    },
+    {
+      path: '/manage/venues/:name',
+      name: 'VenueEditor',
+      component: () => import('./pages/VenueEditor.vue'),
+      props: true,
+      beforeEnter: manageGuard,
     },
   ],
 })
