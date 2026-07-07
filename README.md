@@ -8,7 +8,7 @@ You can install this app using the [bench](https://github.com/frappe/bench) CLI:
 
 ```bash
 cd $PATH_TO_YOUR_BENCH
-bench get-app $URL_OF_THIS_REPO --branch develop
+bench get-app $URL_OF_THIS_REPO --branch main
 bench install-app apna_slot
 ```
 
@@ -37,4 +37,4 @@ This app can use GitHub Actions for CI. The following workflows are configured:
 
 ### License
 
-agpl-3.0
+mit

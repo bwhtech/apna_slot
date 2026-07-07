@@ -3,7 +3,7 @@ app_title = "Apna Slot"
 app_publisher = "BWH"
 app_description = "Slot booking made simple"
 app_email = "developers@bwh.tech"
-app_license = "agpl-3.0"
+app_license = "mit"
 
 # Apps
 # ------------------
