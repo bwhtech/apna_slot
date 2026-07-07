@@ -24,24 +24,48 @@ def get_public_venue(slug: str):
 	resources = frappe.get_all(
 		"Venue Resource",
 		filters={"venue": name, "status": "Active"},
-		fields=["name", "resource_name"],
-		order_by="creation asc",
+		fields=["name", "resource_name", "category"],
+		order_by="sort_order asc, creation asc",
 	)
 	return {
-		"venue": {
-			"name": venue.name,
-			"venue_name": venue.venue_name,
-			"slug": venue.slug,
-			"base_price": venue.base_price,
-			"currency": venue.currency,
-		},
+		"venue": _public_venue_payload(venue),
 		"resources": resources,
+	}
+
+
+def _public_venue_payload(venue):
+	"""Only fields safe for guests — never ``publisher`` or draft-only data."""
+	return {
+		"name": venue.name,
+		"venue_name": venue.venue_name,
+		"slug": venue.slug,
+		"city": venue.city,
+		"address": venue.address,
+		"description": venue.description,
+		"rules": venue.rules,
+		"cover_image": venue.cover_image,
+		"contact_phone": venue.contact_phone,
+		"base_price": venue.base_price,
+		"currency": venue.currency,
+		"gallery": [{"image": row.image, "caption": row.caption} for row in venue.gallery],
+		"avg_rating": 0,  # Phase 4
+		"review_count": 0,  # Phase 4
 	}
 
 
 @frappe.whitelist(allow_guest=True)
 def get_slots(resource: str, date: str):
+	_assert_public_resource(resource)
 	return get_slots_for(resource, date)
+
+
+def _assert_public_resource(resource):
+	"""Reject slots for inactive resources or non-Published venues (no data leak)."""
+	row = frappe.db.get_value("Venue Resource", resource, ["venue", "status"], as_dict=True)
+	if not row or row.status != "Active":
+		frappe.throw(_("This resource is not available."), frappe.DoesNotExistError)
+	if frappe.db.get_value("Venue", row.venue, "status") != "Published":
+		frappe.throw(_("This venue is not available."), frappe.DoesNotExistError)
 
 
 @frappe.whitelist(allow_guest=True)

@@ -11,7 +11,7 @@ model / mechanisms are in [`specs/00-architecture.md`](specs/00-architecture.md)
 |---|---|---|
 | **0** | [Tracer bullet](specs/phase-0-tracer-bullet.md) — end-to-end thread + slot lock | ✅ |
 | **1** | [Publisher venue management](specs/phase-1-publisher-venue-management.md) | ✅ |
-| **2** | [Public venue page & availability](specs/phase-2-public-venue-availability.md) | ⬜ |
+| **2** | [Public venue page & availability](specs/phase-2-public-venue-availability.md) | ✅ |
 | **3** | [Booking, locking & mock payment](specs/phase-3-booking-locking-payment.md) | ⬜ |
 | **4** | [Notifications, reviews & dashboard](specs/phase-4-notifications-reviews-dashboard.md) — MVP complete | ⬜ |
 | **5** | [Roadmap / deferred](specs/phase-5-roadmap-deferred.md) | ⏸ post-MVP |
@@ -40,13 +40,13 @@ Thinnest thread; validates the spine (slot-lock + server pricing) before widenin
 - [x] Tests: slug uniqueness, publish guards, cross-publisher isolation (11 new, 17 total green)
 - [x] Acceptance: website user → publisher → create → edit → add resource → publish → public page shows it (agent-browser e2e)
 
-## Phase 2 — Public venue page & availability ⬜
+## Phase 2 — Public venue page & availability ✅
 
-- [ ] `compute_price` full surcharge rules · `get_slots_for` exceptions + midnight-cross + past-filter
-- [ ] `get_public_venue` full payload · `get_slots` venue-Published/resource-Active guards
-- [ ] Public `/v/:slug`: hero, gallery, rules, resource + date pickers, multi-select slot cart
-- [ ] Tests: pricing math, closed/special-hours, past-slot exclusion, unpublished 404
-- [ ] Acceptance (see spec)
+- [x] `compute_price` full surcharge rules · `get_slots_for` exceptions + midnight-cross + past-filter
+- [x] `get_public_venue` full payload · `get_slots` venue-Published/resource-Active guards
+- [x] Public `/v/:slug`: hero, gallery, rules, resource + date pickers, multi-select slot cart
+- [x] Tests: pricing math, closed/special-hours, past-slot exclusion, unpublished 404 (13 new, 30 total green)
+- [x] Acceptance: weekend-evening price stacking, Closed day msg, Special Hours override, unpublished "not available" (agent-browser e2e)
 
 ## Phase 3 — Booking, locking & mock payment ⬜
 
@@ -71,6 +71,20 @@ Thinnest thread; validates the spine (slot-lock + server pricing) before widenin
 
 _Newest first. One line per meaningful step (spec committed, phase started/shipped, decisions)._
 
+- **2026-07-07** — Phase 2 shipped. Full pricing engine (`compute_price` surcharge loop: day-type
+  + time-band, additive); slot engine gains exceptions (Closed / Special Hours override) +
+  midnight-crossing (`close <= open` → +24h, times wrap mod 24h) + past-slot filter; `get_public_venue`
+  full safe payload (city/address/description/rules/cover/gallery/contact, `avg_rating`/`review_count`=0)
+  + resource `category`/`sort_order`; `get_slots` guarded by `_assert_public_resource` (venue Published
+  + resource Active). Public page rebuilt: `VenueHero` (cover/gallery/rich-text rules) + `SlotGrid`
+  (priced chips, multi-select, skeleton/closed states) + `SelectionCart` (sticky summary, remove, Book
+  CTA) + `format.js` helpers; `BookStub` at `/v/:slug/book` carries selection via router state. 13 new
+  tests (30 total green); agent-browser e2e green (weekend evening = base+weekend+peak; Closed/Special
+  Hours; unpublished "not available"). Deviations: (1) native `<input type="date">` (not frappe-ui
+  `DatePicker`) — reliable min-date + automation; (2) `/v/:slug/book` is a **stub** (real checkout is
+  Phase 3) reading `history.state.selection`; (3) `prose` classes no-op (no `@tailwindcss/typography`
+  installed) — rich-text still renders correctly; (4) rebuilt SPA is gitignored — run
+  `yarn --cwd frontend build`.
 - **2026-07-07** — Phase 1 shipped. Full Venue schema (7 new fields + gallery/exceptions/pricing
   child tables, tab/column breaks) + Venue Resource `category`/`sort_order`; 3 new child DocTypes;
   `Venue Publisher` role via pre-model-sync patch; `venue.py` (slug de-dupe, seed weekdays,

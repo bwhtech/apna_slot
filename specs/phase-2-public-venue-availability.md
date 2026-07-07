@@ -74,3 +74,19 @@ Public routes (00-architecture §6): `/v/:slug`.
 
 Creating a hold/booking and payment (Phase 3), reviews display feeding `avg_rating` (Phase 4),
 marketplace browse/search (Phase 5).
+
+## Implementation notes (reconciled)
+
+- `engine/slots.py::_hours_for` resolves the day's open/close/duration once (exception wins over
+  the weekly row); midnight-crossing adds 24h to close and `_format` wraps times mod 24h, so a
+  post-midnight slot's `start` is e.g. `00:00:00` while `booking_date` stays the opening date.
+- `api/public.py::_assert_public_resource` guards `get_slots` (resource `Active` + venue
+  `Published`); `get_public_venue` returns gallery + safe fields only, `avg_rating`/`review_count`
+  hard-coded `0` until Phase 4.
+- Frontend split: `VenueHero` / `SlotGrid` / `SelectionCart` + `format.js`; the client-side cart
+  spans resources & dates. **Date picker is a native `<input type="date">`** (min = today) rather
+  than frappe-ui `DatePicker` — reliable and automation-friendly.
+- The **Book CTA routes to `/v/:slug/book`, a stub** (`BookStub.vue`) that reads the selection from
+  `history.state`; the real hold + mock-payment checkout is Phase 3.
+- `prose` typography classes are present but no-op (no `@tailwindcss/typography` plugin); rich-text
+  `description`/`rules` still render via `v-html`.
