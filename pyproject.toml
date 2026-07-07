@@ -3,7 +3,7 @@ name = "apna_slot"
 authors = [
     { name = "BWH", email = "developers@bwh.tech"}
 ]
-description = "Slot booking app"
+description = "Slot booking made simple"
 requires-python = ">=3.14"
 readme = "README.md"
 dynamic = ["version"]

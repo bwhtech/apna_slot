@@ -3,11 +3,11 @@ name: CI
 on:
   push:
     branches:
-      - main
+      - develop
   pull_request:
 
 concurrency:
-  group: main-apna_slot-${{ github.event.number }}
+  group: develop-apna_slot-${{ github.event.number }}
   cancel-in-progress: true
 
 jobs:
