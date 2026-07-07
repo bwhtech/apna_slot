@@ -167,6 +167,14 @@ app_license = "mit"
 # 	],
 # }
 
+# Website
+# -------
+
+# Serve the Vue SPA for every public venue route.
+website_route_rules = [
+	{"from_route": "/v/<path:app_path>", "to_route": "v"},
+]
+
 # Testing
 # -------
 

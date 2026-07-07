@@ -53,3 +53,11 @@ jspm_packages/
 
 # Aider AI Chat
 .aider*
+
+# Built Vue SPA (regenerate with: yarn --cwd frontend build)
+apna_slot/public/frontend/
+apna_slot/www/v.html
+
+# frappe-ui vite plugin auto-generated type declarations
+frontend/auto-imports.d.ts
+frontend/components.d.ts

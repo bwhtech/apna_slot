@@ -85,3 +85,20 @@ Slot chips (time + price); click one → `hold_slots` → show total + "Pay ₹X
 - Integration: `hold_slots` → `confirm_payment` confirms; a second `hold_slots` on the held
   slot raises the unique-index error and returns `slots_taken`.
 - e2e (agent-browser): open `/v/:slug`, book a slot, reload, confirm it shows unavailable.
+
+## Implementation notes (reconciled after build)
+
+- **As built:** `apna_slot/apna_slot/doctype/*` (6 DocTypes), `apna_slot/engine/{slots,pricing}.py`,
+  `apna_slot/api/public.py`, SPA at `apna_slot/frontend` served via `www/v.py` +
+  `website_route_rules` (`/v/<path>` → `v`). Tests in `apna_slot/tests/`.
+- **`call`, not `useCall`:** the installed frappe-ui exposes `call` / `createResource`
+  (no `useCall`). The page uses `call()` — still the library primitive, no raw fetch.
+- **Savepoint rollback:** `hold_slots` wraps the order+lines in a DB savepoint and rolls back
+  to it on the `slot_key` collision (same all-or-nothing guarantee, and clean inside the
+  per-class test transaction) instead of a full `frappe.db.rollback()`.
+- **Slot-key normalisation:** `Booking.set_slot_key` formats date/time (`getdate` / `get_time`)
+  so the active key is stable regardless of input type.
+- **Build:** the SPA build output (`public/frontend/`, `www/v.html`) is gitignored; regenerate
+  with `yarn --cwd frontend build`.
+- **Seed:** demo venue `smasharena` (Court A, all-week 06:00–22:00, ₹500) created via
+  `bench console`; page renders at `/v/smasharena`.

@@ -9,7 +9,7 @@ model / mechanisms are in [`specs/00-architecture.md`](specs/00-architecture.md)
 
 | Phase | Slice | Status |
 |---|---|---|
-| **0** | [Tracer bullet](specs/phase-0-tracer-bullet.md) — end-to-end thread + slot lock | ⬜ |
+| **0** | [Tracer bullet](specs/phase-0-tracer-bullet.md) — end-to-end thread + slot lock | ✅ |
 | **1** | [Publisher venue management](specs/phase-1-publisher-venue-management.md) | ⬜ |
 | **2** | [Public venue page & availability](specs/phase-2-public-venue-availability.md) | ⬜ |
 | **3** | [Booking, locking & mock payment](specs/phase-3-booking-locking-payment.md) | ⬜ |
@@ -18,17 +18,17 @@ model / mechanisms are in [`specs/00-architecture.md`](specs/00-architecture.md)
 
 ---
 
-## Phase 0 — Tracer bullet ⬜
+## Phase 0 — Tracer bullet ✅
 
 Thinnest thread; validates the spine (slot-lock + server pricing) before widening.
 
-- [ ] DocTypes (minimal): Venue (+ Weekly Availability child), Venue Resource, Booking Order, Booking, Payment Transaction
-- [ ] `slot_key` unique index on Booking
-- [ ] `engine/pricing.py::compute_price` (base only) · `engine/slots.py::get_slots_for` (weekly template only)
-- [ ] Public APIs: `get_public_venue`, `get_slots`, `hold_slots`, `confirm_payment`
-- [ ] Public route `/v/:slug` (single page, first resource + today)
-- [ ] Tests: slot-gen unit, hold→confirm integration, slots_taken race, agent-browser e2e
-- [ ] Acceptance: seeded venue books one slot → Confirmed → slot shows unavailable
+- [x] DocTypes (minimal): Venue (+ Weekly Availability child), Venue Resource, Booking Order, Booking, Payment Transaction
+- [x] `slot_key` unique index on Booking
+- [x] `engine/pricing.py::compute_price` (base only) · `engine/slots.py::get_slots_for` (weekly template only)
+- [x] Public APIs: `get_public_venue`, `get_slots`, `hold_slots`, `confirm_payment`
+- [x] Public route `/v/:slug` (single page, first resource + today)
+- [x] Tests: slot-gen unit, hold→confirm integration, slots_taken race, agent-browser e2e
+- [x] Acceptance: seeded venue books one slot → Confirmed → slot shows unavailable
 
 ## Phase 1 — Publisher venue management ⬜
 
@@ -71,4 +71,11 @@ Thinnest thread; validates the spine (slot-lock + server pricing) before widenin
 
 _Newest first. One line per meaningful step (spec committed, phase started/shipped, decisions)._
 
-- _(pending)_ Specs authored; Phase 0 tracer bullet + PROGRESS.md added. Ready to build Phase 0.
+- **2026-07-07** — Phase 0 shipped. 6 DocTypes + `slot_key` unique index; `engine/slots.py`
+  + `engine/pricing.py`; guest `api/public.py` (get_public_venue / get_slots / hold_slots /
+  confirm_payment); Vue SPA at `/v/:slug`. 6 tests green; agent-browser e2e passes
+  (book → reload → slot shows unavailable). Deviations: used frappe-ui `call` (this version
+  has no `useCall`); `hold_slots` rolls back to a savepoint (test-safe, same all-or-nothing
+  semantics); built SPA (`public/frontend/`, `www/v.html`) is gitignored — run
+  `yarn --cwd frontend build`.
+- _(done)_ Specs authored; Phase 0 tracer bullet + PROGRESS.md added.
