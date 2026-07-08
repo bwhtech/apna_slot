@@ -29,8 +29,8 @@ class TestMyBookings(IntegrationTestCase):
 
 		self.venue = make_venue()
 		self.resource = make_resource(self.venue)
-		make_confirmed_booking(self.venue, self.resource, self.future, customer=self.alice)
-		make_confirmed_booking(self.venue, self.resource, self.past, customer=self.alice)
+		self.alice_future = make_confirmed_booking(self.venue, self.resource, self.future, customer=self.alice)
+		self.alice_past = make_confirmed_booking(self.venue, self.resource, self.past, customer=self.alice)
 		make_confirmed_booking(self.venue, self.resource, self.future, start="12:00:00", customer=self.bob)
 
 	def test_customer_sees_own_upcoming_and_past(self):
@@ -55,3 +55,32 @@ class TestMyBookings(IntegrationTestCase):
 		frappe.set_user("Guest")
 		with self.assertRaises(frappe.PermissionError):
 			customer.get_my_bookings()
+
+	def test_cancel_marks_cancelled_and_frees_the_slot(self):
+		frappe.set_user(self.alice)
+		result = customer.cancel_booking(self.alice_future["order"])
+		self.assertEqual(result["status"], "Cancelled")
+		self.assertEqual(frappe.db.get_value("Booking", self.alice_future["booking"], "status"), "Cancelled")
+		# The freed slot is re-bookable: a fresh active booking at the same key inserts cleanly.
+		make_confirmed_booking(self.venue, self.resource, self.future, customer=self.alice)
+		# The cancelled order no longer surfaces in My Bookings.
+		self.assertNotIn(
+			self.alice_future["order"],
+			[order["name"] for order in customer.get_my_bookings()["upcoming"]],
+		)
+
+	def test_non_owner_cannot_cancel(self):
+		frappe.set_user(self.bob)
+		with self.assertRaises(frappe.PermissionError):
+			customer.cancel_booking(self.alice_future["order"])
+		self.assertEqual(frappe.db.get_value("Booking Order", self.alice_future["order"], "status"), "Confirmed")
+
+	def test_guest_cannot_cancel(self):
+		frappe.set_user("Guest")
+		with self.assertRaises(frappe.PermissionError):
+			customer.cancel_booking(self.alice_future["order"])
+
+	def test_past_booking_cannot_be_cancelled(self):
+		frappe.set_user(self.alice)
+		with self.assertRaises(frappe.ValidationError):
+			customer.cancel_booking(self.alice_past["order"])

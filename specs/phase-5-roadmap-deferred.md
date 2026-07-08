@@ -20,7 +20,7 @@ MVP already left open.
 | **5.2** | Customer account area — "My Bookings" | MVP | ✅ |
 | **5.3** | Additional notification channels | Phase 4 email trigger | ✅ |
 | **5.4** | Real payment gateway | MVP | 🔄 |
-| **5.5** | Customer self-cancellation & refunds | 5.4 | ⬜ |
+| **5.5** | Customer self-cancellation & refunds | 5.4 | 🔄 |
 | **5.6** | Platform monetization / commission | 5.4 | ⬜ |
 | **5.7** | Per-resource custom schedules | MVP | ⬜ |
 | **5.8** | Operational hardening | as needed | ⬜ |
@@ -197,7 +197,21 @@ payment leaves the slot free after expiry (agent-browser e2e against gateway san
 
 ---
 
-## 5.5 — Customer self-cancellation & refunds ⬜
+## 5.5 — Customer self-cancellation & refunds 🔄
+
+**Shipped (thinnest slice).** Cancel with **no refund** — the tracer bullet.
+`api/customer.py::cancel_booking(order)` (auth-gated, owner-scoped via the Booking Order
+`customer` link, same scope as `get_my_bookings`) drives an upcoming Confirmed order through
+`BookingOrder.sync_status("Cancelled")`; each line's `slot_key` is rewritten to the inactive form
+(00-architecture §2) so the slots free immediately and are re-bookable. Guards reject a non-owner
+(`PermissionError`), a guest, a non-Confirmed order, and an already-started booking; the
+Held→Confirmed notification guard means the Cancelled re-save sends no email/SMS. Frontend:
+`MyBookings.vue` upcoming cards gain an inline **Cancel booking** action (confirm → free the slot,
+reload). Tests: 4 new in `test_customer_api.py` (cancel marks Cancelled + frees the slot, non-owner
+rejected, guest rejected, past booking rejected) — 75 total green. **Deferred to the next widening**
+(needs the live 5.4 gateway): the refund path — Venue cancellation-policy fields, Booking
+`cancelled_on`/`refund_status`, gateway refund + policy math (free/partial/non-refundable at the
+cutoff), the cancellation notification, and the policy-outcome preview before confirming.
 
 **Goal.** A customer cancels a booking under a per-venue policy; the slot frees immediately and
 (where policy allows) a refund is issued. Depends on real payments (5.4).

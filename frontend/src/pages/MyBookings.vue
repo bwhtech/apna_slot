@@ -1,26 +1,43 @@
 <script setup>
 import { ref, computed, onMounted } from "vue";
-import { Badge } from "frappe-ui";
+import { Badge, Button } from "frappe-ui";
 import MyShell from "./MyShell.vue";
-import { getMyBookings } from "../customer";
+import { getMyBookings, cancelBooking } from "../customer";
 import { money, clockTime } from "../format";
 
 const loading = ref(true);
 const error = ref(false);
 const data = ref({ upcoming: [], past: [] });
 const tab = ref("upcoming");
+const confirmingOrder = ref(null);
+const cancellingOrder = ref(null);
 
 const orders = computed(() => data.value[tab.value] || []);
 
-onMounted(async () => {
+async function load() {
+	loading.value = true;
 	try {
 		data.value = await getMyBookings();
+		error.value = false;
 	} catch (e) {
 		error.value = true;
 	} finally {
 		loading.value = false;
 	}
-});
+}
+
+async function cancel(order) {
+	cancellingOrder.value = order.name;
+	try {
+		await cancelBooking(order.name);
+		confirmingOrder.value = null;
+		await load();
+	} finally {
+		cancellingOrder.value = null;
+	}
+}
+
+onMounted(load);
 </script>
 
 <template>
@@ -97,6 +114,32 @@ onMounted(async () => {
 							}}
 						</span>
 					</div>
+				</div>
+
+				<div
+					v-if="tab === 'upcoming'"
+					class="flex flex-wrap items-center justify-end gap-2 border-t border-outline-gray-1 px-4 py-2.5"
+				>
+					<template v-if="confirmingOrder === order.name">
+						<span class="mr-auto text-sm text-ink-gray-6">
+							Cancel this booking? The slot will be released.
+						</span>
+						<Button label="Keep" @click="confirmingOrder = null" />
+						<Button
+							theme="red"
+							variant="solid"
+							label="Yes, cancel"
+							:loading="cancellingOrder === order.name"
+							@click="cancel(order)"
+						/>
+					</template>
+					<Button
+						v-else
+						theme="red"
+						variant="subtle"
+						label="Cancel booking"
+						@click="confirmingOrder = order.name"
+					/>
 				</div>
 			</div>
 		</div>

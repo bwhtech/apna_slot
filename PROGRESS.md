@@ -24,7 +24,7 @@ model / mechanisms are in [`specs/00-architecture.md`](specs/00-architecture.md)
 | **5.2** | Customer account area — "My Bookings" | MVP | ✅ |
 | **5.3** | Additional notification channels | Phase 4 email trigger | ✅ |
 | **5.4** | Real payment gateway | MVP | 🔄 |
-| **5.5** | Customer self-cancellation & refunds | 5.4 | ⬜ |
+| **5.5** | Customer self-cancellation & refunds | 5.4 | 🔄 |
 | **5.6** | Platform monetization / commission | 5.4 | ⬜ |
 | **5.7** | Per-resource custom schedules | MVP | ⬜ |
 | **5.8** | Operational hardening | as needed | ⬜ |
@@ -91,6 +91,20 @@ Thinnest thread; validates the spine (slot-lock + server pricing) before widenin
 
 _Newest first. One line per meaningful step (spec committed, phase started/shipped, decisions)._
 
+- **2026-07-09** — Phase 5.5 started (thinnest slice) — **customer self-cancellation (no refund)**.
+  `api/customer.py::cancel_booking(order)` (auth-gated, owner-scoped via the Booking Order
+  `customer` link — same scope as `get_my_bookings`) drives an upcoming Confirmed order through
+  `BookingOrder.sync_status("Cancelled")`, so every line's `slot_key` is rewritten to the inactive
+  form and the slots free immediately (re-bookable). Guards reject a non-owner (`PermissionError`),
+  a guest, a non-Confirmed order, and an already-started booking. The Held→Confirmed notification
+  guard means the Cancelled re-save fires no email/SMS. Frontend: `MyBookings.vue` upcoming cards
+  gain an inline **Cancel booking** action ("Cancel this booking? The slot will be released." →
+  Keep / Yes, cancel), reloading the list on success; `customer.js` adds `cancelBooking`. 4 new
+  tests in `test_customer_api.py` (cancel marks Cancelled + frees the slot, non-owner rejected,
+  guest rejected, past booking rejected) — full app **75/75** green. **Deferred to the next
+  widening** (needs the live 5.4 gateway): the refund path (Venue cancellation-policy fields,
+  Booking `cancelled_on`/`refund_status`, gateway refund + policy math), the cancellation
+  notification, and the policy-outcome preview before confirming.
 - **2026-07-08** — Phase 5.4 widened (thinnest slice) — **gateway create-order seam** (symmetric
   to the verify seam; closes the prior review's NIT #2). `_create_payment` now allocates a
   `gateway_order_id` at hold time via `gateway_for(payment).create_order(payment)`:

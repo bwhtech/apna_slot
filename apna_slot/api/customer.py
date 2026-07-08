@@ -18,6 +18,40 @@ def get_my_bookings():
 	return _split_by_time(_my_confirmed_orders())
 
 
+@frappe.whitelist()
+def cancel_booking(order: str):
+	"""Cancel the caller's own upcoming Confirmed order — frees every held slot.
+
+	No refund yet (that needs the live gateway from 5.4); the ``slot_key`` rewrite
+	on the Cancelled transition makes the slots immediately re-bookable.
+	"""
+	_assert_logged_in()
+	doc = _my_cancellable_order(order)
+	doc.sync_status("Cancelled")
+	return {"ok": True, "order": doc.name, "status": doc.status}
+
+
+def _my_cancellable_order(order):
+	doc = frappe.get_doc("Booking Order", order)
+	_assert_owns(doc)
+	if doc.status != "Confirmed":
+		frappe.throw(_("Only a confirmed booking can be cancelled."))
+	if not _has_upcoming_slot(doc):
+		frappe.throw(_("A booking that has already started cannot be cancelled."))
+	return doc
+
+
+def _assert_owns(order):
+	if order.customer != frappe.session.user:
+		frappe.throw(_("This booking belongs to another account."), frappe.PermissionError)
+
+
+def _has_upcoming_slot(order):
+	now = now_datetime()
+	lines = frappe.get_all("Booking", filters={"order": order.name}, fields=["booking_date", "start_time"])
+	return any(_slot_datetime(line) >= now for line in lines)
+
+
 def _assert_logged_in():
 	if frappe.session.user == "Guest":
 		frappe.throw(_("Please log in to view your bookings."), frappe.PermissionError)

@@ -13,3 +13,6 @@ export async function ensureCustomer() {
 }
 
 export const getMyBookings = () => call("apna_slot.api.customer.get_my_bookings");
+
+export const cancelBooking = (order) =>
+	call("apna_slot.api.customer.cancel_booking", { order });
