@@ -23,7 +23,7 @@ def _day_matches(day_type, weekday):
 		return True
 	if day_type == "Weekend":
 		return weekday in WEEKEND
-	return weekday not in WEEKEND  # Weekday = Mon–Fri
+	return weekday not in WEEKEND  # Weekday = Mon-Fri
 
 
 def _time_matches(rule, start_time):

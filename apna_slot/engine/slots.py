@@ -21,7 +21,7 @@ DAY_MINUTES = 24 * 60
 def get_slots_for(resource, date):
 	"""Return ``[{start, end, price, available}]`` for the resource on the date.
 
-	Weekly template − exceptions (Closed / Special Hours) − active bookings, with
+	Weekly template minus exceptions (Closed / Special Hours) minus active bookings, with
 	per-slot price, midnight-crossing hours, and past-slot exclusion.
 	"""
 	date = getdate(date)

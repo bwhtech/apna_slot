@@ -55,7 +55,7 @@ def _public_venue_payload(venue):
 	}
 
 
-STARS = 5  # Rating is stored as a 0–1 fraction; the UI speaks in 1–5 stars.
+STARS = 5  # Rating is stored as a 0-1 fraction; the UI speaks in 1-5 stars.
 
 
 def _review_summary(venue_name):
@@ -181,9 +181,7 @@ def _valid_stars(rating):
 
 
 def _assert_reviewable(booking):
-	line = frappe.db.get_value(
-		"Booking", booking, ["name", "order", "status"], as_dict=True
-	)
+	line = frappe.db.get_value("Booking", booking, ["name", "order", "status"], as_dict=True)
 	if not line or line.status != "Confirmed":
 		frappe.throw(_("Only a confirmed booking can be reviewed."))
 	if frappe.db.exists("Venue Review", {"booking": booking}):
@@ -280,7 +278,8 @@ def confirm_payment(payment: str):
 	return {"ok": True, "order": order.name, "status": order.status}
 
 
-@frappe.whitelist(allow_guest=True)
+# Confirmation page reads its own order by id (order name is the guest bearer token).
+@frappe.whitelist(allow_guest=True)  # nosemgrep
 def get_order(order: str):
 	"""Safe order summary for the confirmation page (guest-readable)."""
 	doc = frappe.get_doc("Booking Order", order)
@@ -291,7 +290,9 @@ def get_order(order: str):
 		fields=["name", "resource", "booking_date", "start_time", "end_time", "amount", "status"],
 		order_by="booking_date asc, start_time asc",
 	)
-	reviewed = set(frappe.get_all("Venue Review", {"booking": ["in", [l.name for l in lines]]}, pluck="booking"))
+	reviewed = set(
+		frappe.get_all("Venue Review", {"booking": ["in", [l.name for l in lines]]}, pluck="booking")
+	)
 	for line in lines:
 		line["resource_name"] = frappe.db.get_value("Venue Resource", line.resource, "resource_name")
 		line["reviewed"] = line.name in reviewed

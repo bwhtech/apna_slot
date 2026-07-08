@@ -43,7 +43,7 @@ class TestConfirmationEmails(IntegrationTestCase):
 		emails = notifications.build_confirmation_emails(order_doc)
 
 		self.assertEqual(len(emails), 2)  # one customer + one publisher
-		recipients = {tuple(email["recipients"])[0] for email in emails}
+		recipients = {next(iter(email["recipients"])) for email in emails}
 		self.assertIn(CUSTOMER_EMAIL, recipients)
 		for email in emails:
 			self.assertEqual(email["message"].count("<li>"), 2)

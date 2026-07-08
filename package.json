@@ -1,0 +1,31 @@
+{
+  "name": "apna_slot",
+  "version": "1.0.0",
+  "description": "Slot booking made simple",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui",
+    "test:e2e:headed": "playwright test --headed",
+    "test:e2e:debug": "playwright test --debug",
+    "postinstall": "cd frontend && yarn install",
+    "dev": "cd frontend && yarn dev",
+    "build": "cd frontend && yarn build"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bwhtech/apna_slot.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/bwhtech/apna_slot/issues"
+  },
+  "homepage": "https://github.com/bwhtech/apna_slot#readme",
+  "devDependencies": {
+    "@playwright/test": "^1.58.2"
+  }
+}

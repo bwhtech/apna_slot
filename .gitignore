@@ -58,6 +58,11 @@ jspm_packages/
 apna_slot/public/frontend/
 apna_slot/www/v.html
 
+# Playwright
+e2e/.auth/
+playwright-report/
+test-results/
+
 # frappe-ui vite plugin auto-generated type declarations
 frontend/auto-imports.d.ts
 frontend/components.d.ts
