@@ -1,8 +1,13 @@
 import { createRouter, createWebHistory } from "vue-router";
 import { ensurePublisher } from "./publisher";
+import { ensureCustomer } from "./customer";
 
 async function manageGuard() {
 	return (await ensurePublisher()) ? true : false;
+}
+
+async function customerGuard() {
+	return (await ensureCustomer()) ? true : false;
 }
 
 export const router = createRouter({
@@ -27,6 +32,12 @@ export const router = createRouter({
 			path: "/v/:slug/confirmed/:order",
 			name: "Confirmed",
 			component: () => import("./pages/Confirmation.vue"),
+		},
+		{
+			path: "/my/bookings",
+			name: "MyBookings",
+			component: () => import("./pages/MyBookings.vue"),
+			beforeEnter: customerGuard,
 		},
 		{
 			path: "/manage",

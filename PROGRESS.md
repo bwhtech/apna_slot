@@ -21,7 +21,7 @@ model / mechanisms are in [`specs/00-architecture.md`](specs/00-architecture.md)
 | Sub-phase | Slice | Depends on | Status |
 |---|---|---|---|
 | **5.1** | Marketplace browse & search | MVP | ✅ |
-| **5.2** | Customer account area — "My Bookings" | MVP | ⬜ |
+| **5.2** | Customer account area — "My Bookings" | MVP | ✅ |
 | **5.3** | Additional notification channels | Phase 4 email trigger | ⬜ |
 | **5.4** | Real payment gateway | MVP | ⬜ |
 | **5.5** | Customer self-cancellation & refunds | 5.4 | ⬜ |
@@ -91,6 +91,23 @@ Thinnest thread; validates the spine (slot-lock + server pricing) before widenin
 
 _Newest first. One line per meaningful step (spec committed, phase started/shipped, decisions)._
 
+- **2026-07-08** — Phase 5.2 shipped (thinnest slice) — **customer "My Bookings"**. Backend:
+  `api/customer.py::get_my_bookings()` (auth-gated, scoped to `frappe.session.user` via the
+  Booking Order `customer` link, Confirmed orders only) returns `{upcoming, past}` split by slot
+  datetime, each order carrying its venue card + slot lines. Frontend: `MyBookings.vue`
+  (upcoming/past tabs, order cards → `/v/:slug`) + `MyShell.vue` customer nav + `customer.js`
+  (`ensureCustomer` login gate, reuses the publisher `loadSession`); vue-router `/my/bookings`
+  behind `customerGuard`; `website_route_rules` gains `/my/<path>`. 4 new tests (57 total green):
+  own upcoming/past, cross-customer isolation, lines carry venue+resource, guest rejected.
+  agent-browser e2e green (ravi.e2e logs in → 1 upcoming order "Sunrise Sports Club" ₹1,000 with
+  2 slots; Past tab empty). Deviations: (1) `get_my_bookings` scopes by the `customer` link with
+  explicit filter + `ignore_permissions` — **did not** widen the generic
+  `permission_query_conditions`/`has_permission` customer read path (the dedicated API is
+  self-scoped; generic list reads stay publisher-only, which is already safe). (2) Confirmed-only
+  for now (Held is transient, Cancelled arrives with 5.5). (3) **Deferred** to the next widening:
+  the `/my/bookings/:order` detail route, "Re-book", and profile edit (the list already shows each
+  order's full slot lines inline as the detail). (4) rebuilt SPA is gitignored — run
+  `yarn --cwd frontend build`.
 - **2026-07-08** — Phase 5.1 QA review resolved (all 4 findings). `search_venues` caps
   `page_length` at 50 and computes avg/count via one grouped `_review_summaries` query
   (`Avg`/`Count` `GROUP BY venue`) instead of a per-venue N+1; `get_all` uses `limit=` (drops the

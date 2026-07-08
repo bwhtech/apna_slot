@@ -17,7 +17,7 @@ MVP already left open.
 | Sub-phase | Slice | Depends on | Status |
 |---|---|---|---|
 | **5.1** | Marketplace browse & search | MVP | ✅ |
-| **5.2** | Customer account area — "My Bookings" | MVP | ⬜ |
+| **5.2** | Customer account area — "My Bookings" | MVP | ✅ |
 | **5.3** | Additional notification channels | Phase 4 email trigger | ⬜ |
 | **5.4** | Real payment gateway | MVP | ⬜ |
 | **5.5** | Customer self-cancellation & refunds | 5.4 | ⬜ |
@@ -65,7 +65,19 @@ with availability; clicking a card opens `/v/:slug`; drafts never surface (agent
 
 ---
 
-## 5.2 — Customer account area — "My Bookings" ⬜
+## 5.2 — Customer account area — "My Bookings" ✅
+
+**Shipped (thinnest slice).** `api/customer.py::get_my_bookings()` (auth-gated, scoped to
+`frappe.session.user` via the Booking Order `customer` link, Confirmed only) returns
+`{upcoming, past}` split by slot datetime, each order carrying its venue card + slot lines →
+`/my/bookings` (`MyBookings.vue` upcoming/past tabs + `MyShell.vue` nav, `customerGuard` login
+gate). The order card shows every slot line inline (serving as the per-order detail).
+**Deferred to the next widening:** the separate `/my/bookings/:order` route, "Re-book"
+(pre-fill the venue cart), profile edit, and the generic `permission_query_conditions` customer
+read path (the dedicated API is self-scoped, so generic list reads stay publisher-only — already
+safe). Tests: 4 new in `test_customer_api.py` (own upcoming/past, cross-customer isolation, lines
+carry venue+resource, guest rejected) — 57 total green. agent-browser e2e green (customer logs in
+→ sees own upcoming order with its slots; another customer's bookings never appear).
 
 **Goal.** A logged-in customer views their upcoming and past bookings and re-books a slot. The
 MVP already offers optional account creation and links `customer` on the Booking Order.
