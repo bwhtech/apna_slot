@@ -1,3 +1,176 @@
+# QA Review — Phase 5.4 Gateway Verify Seam
+
+**Commit:** `e80e099` — feat: implement Phase 5.4 gateway verify seam
+**Reviewer:** Senior QA
+**Date:** 2026-07-08
+**Status:** ✅ PASS — correct, well-tested security seam; no regression (68/68). Ship. One MEDIUM
+scoping note + minor NITs, all documented/deferred, none blocking.
+
+---
+
+## Scope reviewed
+
+Only the last commit `e80e099`: `apna_slot/engine/payments.py` (new — `gateway_for` +
+`MockGateway`/`RazorpayGateway` strategy), `api/public.py` (`confirm_payment` dispatches to the
+gateway before confirming), `payment_transaction.json` (+`gateway_order_id` Data field),
+`tests/test_payment_gateway.py` (+6 tests), `PROGRESS.md` / `specs/phase-5-roadmap-deferred.md`
+(doc only, excluded).
+
+## The change
+
+`confirm_payment` was a trusting pass-through (`gateway_ref = f"MOCK-{name}"`). Now it dispatches on
+`pay.gateway` to a strategy and stores the verifier's return as `gateway_ref`:
+
+```python
+_assert_confirmable(pay, order)
+pay.gateway_ref = gateway_for(pay).verify(pay, {"razorpay_payment_id": ..., "razorpay_signature": ...})
+pay.status = "Success"; pay.paid_on = now_datetime(); pay.save(...)
+order.sync_status("Confirmed", ...)
+```
+
+`MockGateway.verify` always accepts (`MOCK-<name>`). `RazorpayGateway.verify` recomputes
+`hmac_sha256(f"{gateway_order_id}|{payment_id}", secret).hexdigest()` and `compare_digest`s it
+against the callback signature.
+
+## Verification done
+
+- **Tests:** `run-tests --module apna_slot.tests.test_payment_gateway` → **6/6 green**. Full app
+  `run-tests --app apna_slot` → **68/68 green** — no regression. Both claims in the commit confirmed.
+- **Signature scheme matches Razorpay:** body is `razorpay_order_id + "|" + razorpay_payment_id`
+  signed HMAC-SHA256 hex — the exact scheme Razorpay's `verify_payment_signature` uses. Order of the
+  two ids is correct.
+- **Order-id is server-side, not client-trusted:** `verify` uses the **stored**
+  `pay.gateway_order_id`, not a `razorpay_order_id` from the callback. So a valid signature for some
+  *other* order can't confirm this one — the payment is bound to the server's order. Stronger than
+  the naive "trust all three callback fields" pattern.
+- **Fails closed / no partial state:** `verify` runs **after** `_assert_confirmable` and **before**
+  any DB write. A tampered/missing/unconfigured throw exits before `pay.save`, so pay stays Pending
+  and order stays Held (the Frappe request txn also rolls back). `test_razorpay_tampered_signature_rejected`
+  asserts exactly this (order Held, pay Pending after the throw). Non-vacuous.
+- **Constant-time compare:** `hmac.compare_digest(expected, signature)` — no timing side-channel on
+  the signature check.
+- **Replay/duplicate:** handled by the pre-existing `_assert_confirmable` (`pay.status != "Pending"
+  → throw`); after one success the row is `Success`, so a replayed callback rejects.
+  `test_razorpay_duplicate_callback_is_rejected` proves it.
+- **Backward-compatible:** the two new params are optional kwargs; `_create_payment` still defaults
+  `gateway="Mock"`; Mock always accepts → the existing hold→pay→confirm flow, the frontend mock
+  button, and all prior tests are unchanged. `MockGateway` is also the `.get(..., MockGateway)`
+  fallback for any unknown gateway value.
+- **Secret handling:** read from `frappe.conf` (site config), never persisted to a doc or logged;
+  `_razorpay_secret` throws if unset. `gateway_order_id` field exists in DB (tests' `db.set_value`
+  on it would have errored otherwise → migration applied).
+- **Tests non-vacuous:** all 6 exercise real paths — mock confirm, valid→Confirmed +
+  `gateway_ref=="pay_123"`, tampered→reject+state-unchanged, missing params→reject, duplicate→reject,
+  unconfigured secret→reject. A reverted verify (trust-all) would fail the tampered/missing/duplicate
+  assertions.
+
+## Findings (non-blocking)
+
+### 1. 🟠 MEDIUM (scoping, documented) — the seam does not yet close the trusting-confirm hole in prod
+The **default** gateway is still `Mock`, which always accepts. So in production today
+`confirm_payment(payment)` still drives any Held order to Confirmed with no real payment — the
+guest-endpoint trust gap is unchanged. This commit only builds the *seam*; flipping the default to
+Razorpay + the Orders-API `create_order` at hold time are **explicitly deferred** (need real keys).
+Correct as a tracer-bullet slice and clearly documented in PROGRESS/spec — flagging only so the
+"real payment gateway" phase is not read as *done*. No action this commit.
+
+### 2. 🔵 NIT — `gateway_order_id` unset when Razorpay is flipped on
+`_create_payment` never populates `gateway_order_id` (deferred `create_order`). If the default is
+flipped to Razorpay before that lands, `verify` would sign over `"None|<payment_id>"` and every real
+callback would fail closed (reject, never confirm — safe, but a hard outage). The next widening must
+set `gateway_order_id` at hold time; worth a guard/assert then. Latent, cannot fire this slice.
+
+### 3. 🔵 NIT — custom HMAC vs. the bench's `payments`/`razorpay_frappe` app
+The verify re-implements Razorpay's signature check instead of reusing the existing app's
+`verify_payment_signature` (mild deviation from the reuse guideline). Justified for a keyless seam
+without installing/configuring an external app, and documented. Revisit when the real app is wired.
+
+### 4. 🔵 NIT — non-ASCII signature 500s instead of clean reject
+`hmac.compare_digest` on two `str` raises `TypeError` if the incoming signature carries non-ASCII
+chars, so a crafted non-hex signature 500s rather than throwing the clean "verification failed"
+ValidationError. Still **fails closed** (order never confirmed); purely a tidy-error nit.
+
+## New defects introduced
+
+None blocking. Items above are one documented scoping note + 3 NITs. No regression (68/68), no
+double-confirm, no crash on the happy/mock path, and the once-only Held→Confirmed guarantee +
+`_assert_confirmable` gate are intact.
+
+## Verdict
+
+Clean, minimal, correctly-ordered security seam. Signature scheme matches Razorpay, the order-id is
+bound server-side, verification fails closed before any state change, replay is covered by the
+existing gate, and Mock-default keeps the whole prior flow and test suite green. Tests are
+non-vacuous and pin the exact reject paths. The only thing to keep visible is #1 — this is the seam,
+not the live cutover. **Approved.**
+
+---
+
+# QA Verification — Phase 5.3 NIT Fix Commit `e757f61`
+
+**Commit:** `e757f61` — fix: skip dark-gateway signal for phone-less confirmation SMS
+**Reviewer:** Senior QA
+**Date:** 2026-07-08
+**Status:** ✅ PASS — the NIT flagged in the `98fd3da` review is genuinely fixed; no regression. Ship.
+
+---
+
+## Scope reviewed
+
+Only the last commit `e757f61`: `apna_slot/notifications.py` (1-line change in `send_confirmation_sms`
+— build messages before probing the gateway), `tests/test_notifications.py` (+1 test), `PROGRESS.md`
+(doc). `scripts/REVIEWS.md` excluded.
+
+## The change
+
+```python
+def send_confirmation_sms(order_doc, lines=None):
+	messages = build_confirmation_messages(order_doc, lines)
+	if not messages or not _sms_configured():
+		return
+	for message in messages:
+		_deliver(send_sms, message, order_doc.name, "SMS")
+```
+
+Messages built **first**; `not messages or not _sms_configured()` short-circuits on `or`, so a
+phone-less order (`build_confirmation_messages → []`) returns on the empty list and **never calls
+`_sms_configured()`** → no dark-gateway `Error Log`. Exactly the NIT from the `98fd3da` review.
+
+## Verification done
+
+- **Tests:** `run-tests --module apna_slot.tests.test_notifications` → **8/8 green**. Full app
+  `run-tests --app apna_slot` → **62/62 green** — no regression.
+- **Short-circuit correct:** `not` binds tighter than `or` → `(not messages) or (not _sms_configured())`.
+  Phone absent → `messages == []` → `not messages` True → gate never evaluated. Phone present →
+  `not messages` False → gate evaluated → unconfigured logs+returns, configured delivers. Real-SMS
+  path behavior identical to before.
+- **New test non-vacuous:** `test_no_phone_never_touches_gateway_gate` nulls the phone, patches
+  `_sms_configured` (bare mock), asserts `gate.assert_not_called()`. Revert the fix (gate first) and
+  the gate **would** be called → test fails. Tight guard on the exact regression. The two pre-existing
+  gate tests still pass with phone present (fixture `customer()` carries `phone="9999999999"`):
+  `test_sms_skipped_when_gateway_unconfigured` (gate→False, `send` not called) and
+  `test_sms_outage_never_raises` (gate→True, `_deliver` swallows).
+- **No new failure surface:** building messages before gating adds one `get_cached_doc("Venue")` on
+  the unconfigured-with-phone path — but `send_confirmations` always runs the **email** builder first,
+  which already fetches that same cached Venue unconditionally. So SMS-first-build exposes no new
+  raise path; `send_confirmation_sms` remains as safe as before. Cost is a cached fetch on a bg job —
+  negligible.
+- **NIT intent preserved:** phone-**present** orders on an unconfigured gateway still log one
+  "gateway dark" signal each (a real SMS would be dropped — operator should know). Only the
+  phone-**less** churn is killed. Correct scoping of the fix.
+
+## New defects introduced
+
+None. Minimal, correct, well-tested one-liner. No blocking, LOW, or NIT items.
+
+## Verdict
+
+Clean resolution of the sole open NIT from the `98fd3da` review. Short-circuit is correctly ordered,
+the new test pins the exact behavior, no regression (62/62), no new exception surface, and the
+once-only Held→Confirmed guarantee and best-effort dispatch are untouched. **Approved.**
+
+---
+
 # QA Verification — Phase 5.3 Fix Commit `98fd3da`
 
 **Commit:** `98fd3da` — fix: resolve Phase 5.3 QA review findings

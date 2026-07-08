@@ -157,9 +157,17 @@ default (always accepts → `MOCK-<name>`), so the existing hold→pay→confirm
 button, and every prior test are unchanged; `_assert_confirmable` already blocks duplicate/expired
 callbacks. Tests: 6 new in `test_payment_gateway.py` (mock confirms; Razorpay valid → Confirmed,
 tampered → rejected + stays Held, missing params rejected, duplicate rejected, unconfigured secret
-rejected) — 68 total green. **Deferred to the next widening** (need a real Razorpay app + sandbox
-keys): the Orders-API `create_order` at hold time, flipping the default gateway to Razorpay, the
-Checkout SDK launch on the frontend, and the sandbox agent-browser e2e.
+rejected) — 68 total green.
+
+**Widened (create-order seam).** `_create_payment` now allocates a `gateway_order_id` at hold time
+via the same strategy: `MockGateway.create_order` returns `MOCK-ORDER-<name>`;
+`RazorpayGateway.create_order` calls the standard Razorpay Orders API
+(`razorpay.Client(...).order.create({amount_paise, currency, receipt})`) and stores the returned
+`order.id`. So the verify seam always signs over a real `<order_id>|<payment_id>` — flipping the
+default to Razorpay no longer signs over `None`. Adds `razorpay_key_id` to site config; the
+`razorpay` client is imported lazily. 3 new tests — 71 total green. **Still deferred** (need real
+keys + sandbox): flipping the default gateway to Razorpay, the Checkout SDK launch on the frontend,
+and the sandbox agent-browser e2e.
 
 **Goal.** Swap the mock gateway for a real one using the bench's existing `payments` /
 `razorpay_frappe` (or `payu`) app. Booking flow and slot locking are **unchanged** — the

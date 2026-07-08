@@ -414,6 +414,7 @@ def _create_payment(order):
 	payment.gateway = "Mock"
 	payment.status = "Pending"
 	payment.insert(ignore_permissions=True)
+	payment.db_set("gateway_order_id", gateway_for(payment).create_order(payment))
 	return payment
 
 

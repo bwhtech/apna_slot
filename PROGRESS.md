@@ -91,6 +91,20 @@ Thinnest thread; validates the spine (slot-lock + server pricing) before widenin
 
 _Newest first. One line per meaningful step (spec committed, phase started/shipped, decisions)._
 
+- **2026-07-08** — Phase 5.4 widened (thinnest slice) — **gateway create-order seam** (symmetric
+  to the verify seam; closes the prior review's NIT #2). `_create_payment` now allocates a
+  `gateway_order_id` at hold time via `gateway_for(payment).create_order(payment)`:
+  `MockGateway.create_order` returns `MOCK-ORDER-<name>` (the live hold→confirm thread now carries a
+  real order id); `RazorpayGateway.create_order` calls the standard Razorpay Orders API
+  (`razorpay.Client(auth=(key_id, key_secret)).order.create({amount_paise, currency, receipt})`) and
+  stores the returned `order.id`. Because `gateway_order_id` is now always set, flipping the default
+  to Razorpay later signs over `<real_order_id>|<payment_id>` instead of `None|…` (NIT #2 gone).
+  `razorpay_key_id` joins `razorpay_key_secret` in site config; the `razorpay` client is imported
+  lazily so the Mock-default path takes no dependency. 3 new tests in `test_payment_gateway.py` (mock
+  order id set at hold, Razorpay `create_order` binds amount-in-paise + receipt via a mocked client,
+  unconfigured → rejected) — full app **71/71** green. **Still deferred** (need real keys / sandbox):
+  flipping the default gateway to Razorpay, the Checkout SDK launch on the frontend, and the sandbox
+  agent-browser e2e.
 - **2026-07-08** — Phase 5.4 started (thinnest slice) — **gateway verify seam**. `confirm_payment`
   is no longer a trusting pass-through: it dispatches on the Payment Transaction's `gateway` to a
   new `engine/payments.py` strategy (`gateway_for` → `MockGateway` | `RazorpayGateway`).
