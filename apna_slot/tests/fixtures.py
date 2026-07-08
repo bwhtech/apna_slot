@@ -13,7 +13,14 @@ WEEKDAYS = [
 ]
 
 
-def make_venue(base_price=500, open_time="06:00:00", close_time="22:00:00", duration=60, status="Published"):
+def make_venue(
+	base_price=500,
+	open_time="06:00:00",
+	close_time="22:00:00",
+	duration=60,
+	status="Published",
+	publisher=None,
+):
 	# Unique slug per venue: IntegrationTestCase rolls back once per class, so
 	# every setUp in a class must avoid the slug unique index.
 	suffix = frappe.generate_hash(length=6)
@@ -22,6 +29,8 @@ def make_venue(base_price=500, open_time="06:00:00", close_time="22:00:00", dura
 	venue.slug = f"test-arena-{suffix}"
 	venue.status = status
 	venue.base_price = base_price
+	if publisher:
+		venue.publisher = publisher
 	for day in WEEKDAYS:
 		venue.append(
 			"weekly_availability",
@@ -52,3 +61,24 @@ def customer(email=None):
 
 def line(resource, date, slot):
 	return {"resource": resource, "date": date, "start": slot["start"]}
+
+
+def make_confirmed_booking(venue, resource, date, start="10:00:00", email=None, customer=None, status="Confirmed"):
+	"""A Confirmed order + one line, bypassing slot availability (test-only)."""
+	order = frappe.new_doc("Booking Order")
+	order.venue = venue
+	order.customer_name = "Test Customer"
+	order.customer_email = email
+	order.customer = customer
+	order.status = status
+	order.insert(ignore_permissions=True)
+	booking = frappe.new_doc("Booking")
+	booking.order = order.name
+	booking.venue = venue
+	booking.resource = resource
+	booking.booking_date = date
+	booking.start_time = start
+	booking.status = status
+	booking.insert(ignore_permissions=True)
+	order.recompute_total()
+	return {"order": order.name, "booking": booking.name}

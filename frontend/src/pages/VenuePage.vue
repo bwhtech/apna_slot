@@ -5,6 +5,7 @@ import { call, Button } from 'frappe-ui'
 import VenueHero from './venue/VenueHero.vue'
 import SlotGrid from './venue/SlotGrid.vue'
 import SelectionCart from './venue/SelectionCart.vue'
+import ReviewList from './venue/ReviewList.vue'
 import { todayISO, slotKey } from '../format'
 
 const route = useRoute()
@@ -145,6 +146,8 @@ function book() {
         </div>
 
         <p v-else class="mt-6 text-ink-gray-5">This venue has no bookable resources yet.</p>
+
+        <ReviewList :venue="venue" />
       </template>
     </div>
 

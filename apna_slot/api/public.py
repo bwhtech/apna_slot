@@ -35,6 +35,7 @@ def get_public_venue(slug: str):
 
 def _public_venue_payload(venue):
 	"""Only fields safe for guests — never ``publisher`` or draft-only data."""
+	reviews = _review_summary(venue.name)
 	return {
 		"name": venue.name,
 		"venue_name": venue.venue_name,
@@ -48,9 +49,85 @@ def _public_venue_payload(venue):
 		"base_price": venue.base_price,
 		"currency": venue.currency,
 		"gallery": [{"image": row.image, "caption": row.caption} for row in venue.gallery],
-		"avg_rating": 0,  # Phase 4
-		"review_count": 0,  # Phase 4
+		**reviews,
 	}
+
+
+STARS = 5  # Rating is stored as a 0–1 fraction; the UI speaks in 1–5 stars.
+
+
+def _review_summary(venue_name):
+	"""Average rating (stars), count, and the latest Published reviews."""
+	rows = frappe.get_all(
+		"Venue Review",
+		filters={"venue": venue_name, "status": "Published"},
+		fields=["reviewer_name", "rating", "comment", "creation"],
+		order_by="creation desc",
+	)
+	average = sum(row.rating for row in rows) / len(rows) if rows else 0
+	return {
+		"avg_rating": round(average * STARS, 1),
+		"review_count": len(rows),
+		"reviews": [
+			{
+				"reviewer_name": row.reviewer_name or "Guest",
+				"rating": round(row.rating * STARS),
+				"comment": row.comment,
+			}
+			for row in rows[:20]
+		],
+	}
+
+
+@frappe.whitelist(allow_guest=True)
+def create_review(booking: str, rating: int | float | str, comment: str | None = None):
+	"""Post one review for a Confirmed booking the caller owns (guest allowed, gated)."""
+	stars = _valid_stars(rating)
+	order = _assert_reviewable(booking)
+	review = frappe.new_doc("Venue Review")
+	review.booking = booking
+	review.customer = order.customer if order.customer and order.customer != "Guest" else None
+	review.reviewer_name = order.customer_name
+	review.rating = stars / STARS
+	review.comment = comment
+	review.insert(ignore_permissions=True)
+	return {"ok": True, "review": review.name}
+
+
+def _valid_stars(rating):
+	stars = int(float(rating))
+	if stars < 1 or stars > STARS:
+		frappe.throw(_("Please give a rating between 1 and {0} stars.").format(STARS))
+	return stars
+
+
+def _assert_reviewable(booking):
+	line = frappe.db.get_value(
+		"Booking", booking, ["name", "order", "status"], as_dict=True
+	)
+	if not line or line.status != "Confirmed":
+		frappe.throw(_("Only a confirmed booking can be reviewed."))
+	if frappe.db.exists("Venue Review", {"booking": booking}):
+		frappe.throw(_("This booking has already been reviewed."))
+	order = frappe.get_doc("Booking Order", line.order)
+	_assert_owns_order(order)
+	return order
+
+
+def _assert_owns_order(order):
+	"""A logged-in reviewer must own the order; guests review only via its link."""
+	user = frappe.session.user
+	if user == "Guest":
+		return
+	if order.customer == user or (order.customer_email and order.customer_email == user):
+		return
+	if is_own_email(user, order.customer_email):
+		return
+	frappe.throw(_("This booking belongs to another account."), frappe.PermissionError)
+
+
+def is_own_email(user, order_email):
+	return bool(order_email) and frappe.db.get_value("User", user, "email") == order_email
 
 
 @frappe.whitelist(allow_guest=True)
@@ -132,11 +209,13 @@ def get_order(order: str):
 	lines = frappe.get_all(
 		"Booking",
 		filters={"order": doc.name},
-		fields=["resource", "booking_date", "start_time", "end_time", "amount", "status"],
+		fields=["name", "resource", "booking_date", "start_time", "end_time", "amount", "status"],
 		order_by="booking_date asc, start_time asc",
 	)
+	reviewed = set(frappe.get_all("Venue Review", {"booking": ["in", [l.name for l in lines]]}, pluck="booking"))
 	for line in lines:
 		line["resource_name"] = frappe.db.get_value("Venue Resource", line.resource, "resource_name")
+		line["reviewed"] = line.name in reviewed
 	return {
 		"order": doc.name,
 		"status": doc.status,

@@ -59,12 +59,12 @@ is rejected; the venue page's average and count update; a non-confirmed booking 
   `amount` on Confirmed bookings (no commission in MVP → publisher revenue = gross).
 
 **Frontend:**
-- **Dashboard** route (`/app/dashboard`, 00-architecture §6): stat tiles (today's bookings,
-  week revenue, upcoming count) + upcoming bookings list. Use frappe-ui `List`/`ListRow`;
-  follow the `dataviz` guidance if adding a small chart.
-- **Bookings** route (`/app/bookings`): list/calendar of the publisher's booking lines
-  filterable by venue, resource, date, status (`useList('Booking', …)`, permission-scoped by
-  §5); multi-slot orders are grouped by their `order` link.
+- **Dashboard** route (`/manage/dashboard`, 00-architecture §6 — the publisher SPA lives under
+  `/manage`, not `/app` which is Frappe Desk): stat tiles (today's bookings, week revenue,
+  upcoming count) + upcoming bookings list + per-venue breakdown.
+- **Bookings** route (`/manage/bookings`): list of the publisher's booking lines filterable by
+  venue and status (`frappe.client.get_list('Booking', …)`, permission-scoped by §5); multi-slot
+  orders are grouped by their `order` link.
 
 **Acceptance:** dashboard shows only the logged-in publisher's numbers; revenue matches the sum
 of that publisher's Confirmed bookings; another publisher sees different figures; bookings list

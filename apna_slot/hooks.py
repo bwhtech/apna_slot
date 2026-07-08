@@ -126,28 +126,31 @@ app_license = "mit"
 # -----------
 # Permissions evaluated in scripted ways
 
-# Scope publishers to their own venues + resources (System Managers unscoped).
+# Scope publishers to their own venues + everything hanging off them (System Managers unscoped).
 permission_query_conditions = {
 	"Venue": "apna_slot.permissions.venue_query",
 	"Venue Resource": "apna_slot.permissions.venue_resource_query",
+	"Booking Order": "apna_slot.permissions.booking_order_query",
+	"Booking": "apna_slot.permissions.booking_query",
+	"Venue Review": "apna_slot.permissions.venue_review_query",
 }
 
 has_permission = {
 	"Venue": "apna_slot.permissions.has_venue_permission",
 	"Venue Resource": "apna_slot.permissions.has_venue_resource_permission",
+	"Booking Order": "apna_slot.permissions.has_booking_order_permission",
+	"Booking": "apna_slot.permissions.has_booking_permission",
+	"Venue Review": "apna_slot.permissions.has_venue_review_permission",
 }
 
 # Document Events
 # ---------------
-# Hook on document methods and events
-
-# doc_events = {
-# 	"*": {
-# 		"on_update": "method",
-# 		"on_cancel": "method",
-# 		"on_trash": "method"
-# 	}
-# }
+# Send confirmation emails on the transition to Confirmed (Phase 4).
+doc_events = {
+	"Booking Order": {
+		"on_update": "apna_slot.notifications.on_booking_order_update",
+	},
+}
 
 # Scheduled Tasks
 # ---------------

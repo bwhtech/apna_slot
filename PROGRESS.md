@@ -13,7 +13,7 @@ model / mechanisms are in [`specs/00-architecture.md`](specs/00-architecture.md)
 | **1** | [Publisher venue management](specs/phase-1-publisher-venue-management.md) | ✅ |
 | **2** | [Public venue page & availability](specs/phase-2-public-venue-availability.md) | ✅ |
 | **3** | [Booking, locking & mock payment](specs/phase-3-booking-locking-payment.md) | ✅ |
-| **4** | [Notifications, reviews & dashboard](specs/phase-4-notifications-reviews-dashboard.md) — MVP complete | ⬜ |
+| **4** | [Notifications, reviews & dashboard](specs/phase-4-notifications-reviews-dashboard.md) — MVP complete | ✅ |
 | **5** | [Roadmap / deferred](specs/phase-5-roadmap-deferred.md) | ⏸ post-MVP |
 
 ---
@@ -61,19 +61,43 @@ Thinnest thread; validates the spine (slot-lock + server pricing) before widenin
 - [x] Acceptance: multi-slot select → hold → mock pay → Confirmed; both slots lock, third stays free;
       account links `customer` (agent-browser e2e green)
 
-## Phase 4 — Notifications, reviews & dashboard ⬜
+## Phase 4 — Notifications, reviews & dashboard ✅
 
-- [ ] Confirmation emails (one per order) via `doc_events` / enqueue, dedupe on transition
-- [ ] Venue Review DocType + `create_review` (gated) + `avg_rating`/`review_count` in `get_public_venue`
-- [ ] `get_publisher_dashboard` + `/app/dashboard` + `/app/bookings`
-- [ ] Tests: one-review-per-booking, dashboard scoping, email-on-confirm-only
-- [ ] Acceptance (see spec) → **MVP complete**
+- [x] Confirmation emails (one per order) via `doc_events` Booking Order `on_update` + `enqueue`,
+      guarded to the real → Confirmed transition (best-effort send)
+- [x] Venue Review DocType + `create_review` (gated) + `avg_rating`/`review_count`/`reviews` in `get_public_venue`
+- [x] `get_publisher_dashboard` + `/manage/dashboard` + `/manage/bookings`; Booking/Booking Order/
+      Venue Review permission scoping (`*_query` + `has_*_permission`) + Venue Publisher read perms
+- [x] Tests: one-review-per-booking, dashboard scoping, email-on-confirm-only (12 new, 49 total green)
+- [x] Acceptance: venue page shows avg/reviews; confirmation review form posts once; dashboard +
+      bookings scoped to the logged-in publisher (agent-browser e2e green) → **MVP complete**
 
 ---
 
 ## Log
 
 _Newest first. One line per meaningful step (spec committed, phase started/shipped, decisions)._
+
+- **2026-07-08** — Phase 4 shipped → **MVP complete**. (A) `notifications.py`: Booking Order
+  `on_update` doc_event fires only on the real Held→Confirmed transition (`get_doc_before_save`
+  guard, never on insert), enqueues one customer + one publisher email listing every slot
+  (`build_confirmation_emails` is pure/testable); send is best-effort (mail outage never fails a
+  paid booking). (B) `Venue Review` DocType (Rating stored 0–1; `booking` unique); `create_review`
+  (guest-allowed, gated on Confirmed + owner + one-per-booking, stars→fraction); `get_public_venue`
+  now returns `avg_rating` (stars)/`review_count`/latest `reviews`; frontend `StarRating` widget +
+  `ReviewList` on the venue page + `ReviewForm` on the confirmation page. (C)
+  `get_publisher_dashboard` (own-venue-scoped totals: today/week bookings, week/month revenue via
+  qb `Sum`, upcoming list, per-venue breakdown); Booking/Booking Order/Venue Review get
+  `permission_query_conditions` + `has_permission` (shared `_venue_scoped_query`) and Venue
+  Publisher **read** perms; SPA `/manage/dashboard` (stat tiles + upcoming + breakdown) +
+  `/manage/bookings` (grouped-by-order, venue/status filters) + nav in `ManageShell`. 12 new tests
+  (49 total green); agent-browser e2e green (venue avg 4.5 over 2 reviews; confirmation review posts
+  once; dashboard + bookings scoped to the logged-in publisher; status filter re-queries).
+  Deviations: (1) dashboard/bookings live at **`/manage/*`** not `/app/*` (spec Part C said `/app`;
+  reconciled — `/app` is Frappe Desk); (2) revenue uses `frappe.qb` `Sum` — this frappe rejects
+  `"sum(x) as y"` string selects in `get_all`; (3) `get_order` lines now carry `name` + `reviewed`
+  so the confirmation form can post + hide reviewed slots; (4) rebuilt SPA is gitignored — run
+  `yarn --cwd frontend build`.
 
 - **2026-07-07** — Phase 3 shipped. Booking Order gains `customer_email`/`customer`/`confirmed_on`.
   `Booking.validate` now owns derivation (end_time from start + weekday slot duration; amount

@@ -30,6 +30,18 @@ export const router = createRouter({
       beforeEnter: manageGuard,
     },
     {
+      path: '/manage/dashboard',
+      name: 'Dashboard',
+      component: () => import('./pages/Dashboard.vue'),
+      beforeEnter: manageGuard,
+    },
+    {
+      path: '/manage/bookings',
+      name: 'Bookings',
+      component: () => import('./pages/Bookings.vue'),
+      beforeEnter: manageGuard,
+    },
+    {
       path: '/manage/venues/:name',
       name: 'VenueEditor',
       component: () => import('./pages/VenueEditor.vue'),

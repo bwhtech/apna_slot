@@ -3,6 +3,7 @@ import { ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { call, Button, Dialog, FormControl, toast } from 'frappe-ui'
 import { money, clockTime } from '../format'
+import ReviewForm from './confirmation/ReviewForm.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -24,6 +25,11 @@ async function loadOrder() {
   } finally {
     loading.value = false
   }
+}
+
+function markReviewed(booking) {
+  const line = order.value.lines.find((item) => item.name === booking)
+  if (line) line.reviewed = true
 }
 
 async function createAccount() {
@@ -92,6 +98,8 @@ async function createAccount() {
         <p v-if="order.has_account" class="mt-3 text-sm text-ink-green-6">
           Account linked — log in with {{ order.customer_email }}.
         </p>
+
+        <ReviewForm :order="order" @reviewed="markReviewed" />
       </template>
 
       <p v-else class="text-ink-gray-6">Order not found.</p>
