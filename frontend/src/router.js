@@ -34,6 +34,10 @@ export const router = createRouter({
 			component: () => import("./pages/Confirmation.vue"),
 		},
 		{
+			path: "/my",
+			redirect: "/my/bookings",
+		},
+		{
 			path: "/my/bookings",
 			name: "MyBookings",
 			component: () => import("./pages/MyBookings.vue"),

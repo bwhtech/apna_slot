@@ -6,6 +6,7 @@ import { getMyBookings } from "../customer";
 import { money, clockTime } from "../format";
 
 const loading = ref(true);
+const error = ref(false);
 const data = ref({ upcoming: [], past: [] });
 const tab = ref("upcoming");
 
@@ -14,6 +15,8 @@ const orders = computed(() => data.value[tab.value] || []);
 onMounted(async () => {
 	try {
 		data.value = await getMyBookings();
+	} catch (e) {
+		error.value = true;
 	} finally {
 		loading.value = false;
 	}
@@ -41,6 +44,13 @@ onMounted(async () => {
 		</div>
 
 		<p v-if="loading" class="text-ink-gray-5">Loading…</p>
+
+		<div
+			v-else-if="error"
+			class="rounded-lg border border-outline-red-2 p-8 text-center text-sm text-ink-red-5"
+		>
+			Could not load your bookings. Please refresh or try again.
+		</div>
 
 		<div
 			v-else-if="!orders.length"

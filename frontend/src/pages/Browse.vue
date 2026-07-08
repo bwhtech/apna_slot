@@ -3,6 +3,7 @@ import { ref, onMounted, watch } from "vue";
 import { useRouter } from "vue-router";
 import { call, FormControl } from "frappe-ui";
 import VenueCard from "./browse/VenueCard.vue";
+import { loadSession, session } from "../publisher";
 
 const router = useRouter();
 const method = (name) => `apna_slot.api.public.${name}`;
@@ -14,6 +15,7 @@ const city = ref("");
 const query = ref("");
 
 onMounted(async () => {
+	loadSession();
 	await loadCities();
 	await load();
 });
@@ -59,11 +61,20 @@ function open(venue) {
 <template>
 	<div class="min-h-screen bg-surface-base text-ink-gray-9">
 		<div class="mx-auto max-w-5xl p-4 sm:p-6">
-			<header class="mb-6">
-				<h1 class="text-2xl font-semibold sm:text-3xl">Find a venue</h1>
-				<p class="mt-1 text-sm text-ink-gray-6">
-					Browse and book turf grounds, courts and halls near you.
-				</p>
+			<header class="mb-6 flex items-start justify-between gap-4">
+				<div>
+					<h1 class="text-2xl font-semibold sm:text-3xl">Find a venue</h1>
+					<p class="mt-1 text-sm text-ink-gray-6">
+						Browse and book turf grounds, courts and halls near you.
+					</p>
+				</div>
+				<router-link
+					v-if="session.authenticated"
+					to="/my/bookings"
+					class="shrink-0 text-sm font-medium text-ink-gray-7 hover:text-ink-gray-9 hover:underline"
+				>
+					My bookings
+				</router-link>
 			</header>
 
 			<div class="mb-6 flex flex-wrap items-end gap-3">

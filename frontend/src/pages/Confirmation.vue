@@ -107,6 +107,9 @@ async function createAccount() {
 				</div>
 				<p v-if="order.has_account" class="mt-3 text-sm text-ink-green-6">
 					Account linked — log in with {{ order.customer_email }}.
+					<router-link to="/my/bookings" class="font-medium underline"
+						>View my bookings</router-link
+					>
 				</p>
 
 				<ReviewForm :order="order" @reviewed="markReviewed" />

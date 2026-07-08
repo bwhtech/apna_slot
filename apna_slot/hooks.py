@@ -191,6 +191,7 @@ website_route_rules = [
 	{"from_route": "/manage/<path:app_path>", "to_route": "v"},
 	{"from_route": "/manage", "to_route": "v"},
 	{"from_route": "/my/<path:app_path>", "to_route": "v"},
+	{"from_route": "/my", "to_route": "v"},
 ]
 
 # Testing
