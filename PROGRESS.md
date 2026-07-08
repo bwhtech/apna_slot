@@ -91,6 +91,12 @@ Thinnest thread; validates the spine (slot-lock + server pricing) before widenin
 
 _Newest first. One line per meaningful step (spec committed, phase started/shipped, decisions)._
 
+- **2026-07-08** — Phase 5.3 fix-commit QA NIT resolved. `send_confirmation_sms` builds messages
+  **before** probing `_sms_configured()` (`if not messages or not _sms_configured(): return`), so a
+  guest/phone-less order short-circuits on the empty list and never flags a dark gateway — the signal
+  fires only when a real SMS would drop, killing the one-Error-Log-per-confirmation churn on the
+  default unconfigured install. New `test_no_phone_never_touches_gateway_gate` (8/8 `test_notifications`,
+  62/62 app green).
 - **2026-07-08** — Phase 5.3 QA review resolved (all 4 findings). `send_confirmation_sms` now
   short-circuits through `_sms_configured()` — an unconfigured SMS gateway logs once and skips
   instead of `send_sms` silently no-op'ing (#1). `send_confirmations` builds `_slot_lines` once and

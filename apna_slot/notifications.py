@@ -41,9 +41,10 @@ def send_confirmation_emails(order_doc, lines=None):
 
 
 def send_confirmation_sms(order_doc, lines=None):
-	if not _sms_configured():
+	messages = build_confirmation_messages(order_doc, lines)
+	if not messages or not _sms_configured():
 		return
-	for message in build_confirmation_messages(order_doc, lines):
+	for message in messages:
 		_deliver(send_sms, message, order_doc.name, "SMS")
 
 

@@ -79,3 +79,11 @@ class TestConfirmationEmails(IntegrationTestCase):
 		) as send:
 			notifications.send_confirmation_sms(order_doc)
 			send.assert_not_called()  # dark gateway → skipped, not a silent no-op send
+
+	def test_no_phone_never_touches_gateway_gate(self):
+		hold = self._hold(self.slots[0])
+		order_doc = frappe.get_doc("Booking Order", hold["order"])
+		order_doc.customer_phone = None
+		with patch("apna_slot.notifications._sms_configured") as gate:
+			notifications.send_confirmation_sms(order_doc)
+			gate.assert_not_called()  # phone-less order never probes/flags a dark gateway

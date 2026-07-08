@@ -1,3 +1,86 @@
+# QA Verification — Phase 5.3 Fix Commit `98fd3da`
+
+**Commit:** `98fd3da` — fix: resolve Phase 5.3 QA review findings
+**Reviewer:** Senior QA
+**Date:** 2026-07-08
+**Status:** ✅ PASS — all 4 findings verified fixed; no regression. The one NIT is now resolved
+(see Resolution below). Ship.
+
+---
+
+## Scope reviewed
+
+Only the last commit `98fd3da`: `apna_slot/notifications.py` (new `_sms_configured` gate, `lines=`
+threaded through `send_confirmations` → both channel builders, `success_msg=False`, phone strip),
+`tests/test_notifications.py` (+1 test, `_sms_configured` patch on the outage test), `PROGRESS.md`,
+`scripts/REVIEWS.md` (doc only, excluded).
+
+## Verification done
+
+- **Tests:** `run-tests --module apna_slot.tests.test_notifications` → **7/7 green**. Full app
+  `run-tests --app apna_slot` → **61/61 green** — no regression.
+- **Gateway guard mirrors reality:** `_sms_configured` checks
+  `frappe.db.get_single_value("SMS Settings", "sms_gateway_url")` — the **exact same** condition
+  `send_sms` itself uses to decide send-vs-noop (`sms_settings.py:87`). So the guard is true iff a
+  real send would happen; no drift between guard and gateway. `sms_gateway_url` is a real field
+  (`sms_settings.py:25`), SMS Settings is a Single → `get_single_value` correct.
+- **`success_msg` honored:** `send_via_gateway` only fires the "SMS sent successfully" msgprint under
+  `if arg.get("success_msg")` (`sms_settings.py:115`), so `success_msg=False` suppresses it. Payload
+  kwargs still match `send_sms(receiver_list, msg, sender_name="", success_msg=True)`.
+- **Tests non-vacuous:** `test_sms_outage_never_raises` now patches `_sms_configured→True`, else the
+  new gate would short-circuit before `send_sms` in the (unconfigured) test env and the outage test
+  would go vacuous — correctly guarded. New `test_sms_skipped_when_gateway_unconfigured` patches
+  `→False` and asserts `send_sms.assert_not_called()`. `test_no_sms_without_phone` hits
+  `build_confirmation_messages` directly (ungated) → `[]`. All exercise real paths.
+
+## Finding-by-finding
+
+- **#1 silent-dark SMS** ✅ — `send_confirmation_sms` short-circuits through `_sms_configured()`;
+  unconfigured gateway `log_error`s once and returns instead of handing a doomed payload to
+  `send_sms` that silently no-ops. Operator now gets a signal. Verified by the new skip test.
+- **#2 double `_slot_lines` + wasted N+1** ✅ — `send_confirmations` builds `_slot_lines(order_doc)`
+  **once** (`notifications.py:33`) and passes it into both builders; each builder keeps a
+  `lines=None → _slot_lines(...)` fallback so single-arg unit calls still work. The rows and their
+  `resource_name` N+1 fetch once per confirmed order, not twice. Grep confirms no other `_slot_lines`
+  caller re-fetches on the fan-out path.
+- **#3 `success_msg=True` noise** ✅ — payload carries `success_msg=False` (`notifications.py:89`);
+  verified suppresses the msgprint at `sms_settings.py:115`.
+- **#4 whitespace phone** ✅ — `phone = (order_doc.customer_phone or "").strip()` before the guard;
+  `"   "` → `[]`, never reaches `validate_receiver_nos`. `receiver_list` also now carries the
+  stripped value.
+
+## New defects introduced
+
+None blocking. One NIT:
+
+### 🔵 NIT — `_sms_configured()` gate runs before the phone-guard → over-eager Error Log churn
+`send_confirmation_sms` checks `_sms_configured()` **before** `build_confirmation_messages` (which
+holds the no-phone guard). So on a fresh **unconfigured** install, **every** confirmed order writes
+one `Error Log` — including guest/phone-less orders where no SMS would ever be sent. The signal
+fires on "gateway dark," not on "a real SMS was dropped." Behaviorally safe (booking unaffected,
+nothing sent), but a busy marketplace on the default install accretes one identical Error Log per
+confirmation. **Fix (optional):** only signal when a phone is actually present (build/guard first,
+gate second), or throttle the log. Observability polish, not a defect.
+
+## Resolution (NIT fixed)
+
+`send_confirmation_sms` now builds the messages **first** and only calls `_sms_configured()` when at
+least one message exists (`if not messages or not _sms_configured(): return`). A phone-less order
+short-circuits on the empty message list before ever probing the gateway, so the dark-gateway signal
+fires only when a real SMS would have been dropped — no more one-Error-Log-per-confirmation churn on
+guest/phone-less orders. New `test_no_phone_never_touches_gateway_gate` asserts `_sms_configured` is
+not called when the phone is absent. 8/8 `test_notifications` green, full app **62/62** green.
+
+## Verdict
+
+Clean resolution commit. All 4 Phase 5.3 findings genuinely fixed — verified by tests, live source
+audit of `send_sms`/`send_via_gateway`, and the guard-mirrors-gateway proof. Tests are non-vacuous
+and the outage test was correctly re-armed against the new gate. No regression (61/61), no security
+or correctness defect, once-only Held→Confirmed guarantee untouched. The single new item is a NIT —
+the dark-gateway signal over-fires on phone-less orders. **Approved.**
+
+---
+
 # QA Review — Phase 5.3 SMS Confirmation Channel
 
 **Commit:** `25e3b1a` — feat: implement Phase 5.3 SMS confirmation channel
