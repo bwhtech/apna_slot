@@ -17,7 +17,8 @@ onMounted(async () => {
   await loadCities()
   await load()
 })
-watch([city, query], load)
+watch(city, load)
+watch(query, debounce(load, 300))
 
 async function loadCities() {
   const cities = await call(method('list_cities'))
@@ -27,15 +28,26 @@ async function loadCities() {
   ]
 }
 
+let latest = 0
 async function load() {
+  const token = ++latest
   loading.value = true
   try {
-    venues.value = await call(method('search_venues'), {
+    const result = await call(method('search_venues'), {
       city: city.value || undefined,
       q: query.value || undefined,
     })
+    if (token === latest) venues.value = result
   } finally {
-    loading.value = false
+    if (token === latest) loading.value = false
+  }
+}
+
+function debounce(fn, wait) {
+  let timer
+  return (...args) => {
+    clearTimeout(timer)
+    timer = setTimeout(() => fn(...args), wait)
   }
 }
 

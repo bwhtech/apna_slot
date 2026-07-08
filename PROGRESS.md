@@ -91,6 +91,12 @@ Thinnest thread; validates the spine (slot-lock + server pricing) before widenin
 
 _Newest first. One line per meaningful step (spec committed, phase started/shipped, decisions)._
 
+- **2026-07-08** — Phase 5.1 QA review resolved (all 4 findings). `search_venues` caps
+  `page_length` at 50 and computes avg/count via one grouped `_review_summaries` query
+  (`Avg`/`Count` `GROUP BY venue`) instead of a per-venue N+1; `get_all` uses `limit=` (drops the
+  deprecated `page_length=`); card payload no longer carries the unused `currency`. `Browse.vue`
+  debounces the search query (300ms), loads city immediately, and drops stale responses via a
+  monotonic token. 9/9 `test_public_api` green; grouped avg verified live; frontend rebuilt.
 - **2026-07-08** — Phase 5.1 shipped (thinnest slice) — **marketplace browse**. Backend:
   `search_venues(city, q, start, page_length)` + `list_cities()` in `api/public.py`
   (`allow_guest`, Published-only, card payload via `_venue_card`; `or_filters` text search over

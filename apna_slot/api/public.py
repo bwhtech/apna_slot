@@ -7,11 +7,13 @@ hold; the client never posts a price.
 
 import frappe
 from frappe import _
+from frappe.query_builder.functions import Avg, Count
 from frappe.utils import add_to_date, get_datetime, now_datetime
 
 from apna_slot.engine.slots import get_slots_for
 
 HOLD_MINUTES = 10
+MAX_PAGE_LENGTH = 50  # cap guest listing size — an allow_guest endpoint must not amplify
 
 
 @frappe.whitelist(allow_guest=True)
@@ -98,12 +100,13 @@ def search_venues(
 		"Venue",
 		filters=filters,
 		or_filters=_text_filters(q),
-		fields=["name", "venue_name", "slug", "city", "cover_image", "base_price", "currency"],
+		fields=["name", "venue_name", "slug", "city", "cover_image", "base_price"],
 		order_by="venue_name asc",
 		start=int(start),
-		page_length=int(page_length),
+		limit=min(int(page_length), MAX_PAGE_LENGTH),
 	)
-	return [_venue_card(venue) for venue in venues]
+	summaries = _review_summaries([venue.name for venue in venues])
+	return [_venue_card(venue, summaries.get(venue.name)) for venue in venues]
 
 
 def _text_filters(q):
@@ -113,15 +116,31 @@ def _text_filters(q):
 	return [["venue_name", "like", like], ["city", "like", like]]
 
 
-def _venue_card(venue):
-	summary = _review_summary(venue.name)
+def _review_summaries(venue_names):
+	"""avg_rating (stars) + review_count for a page of venues — one grouped query, no N+1."""
+	if not venue_names:
+		return {}
+	review = frappe.qb.DocType("Venue Review")
+	rows = (
+		frappe.qb.from_(review)
+		.select(review.venue, Avg(review.rating).as_("avg"), Count(review.name).as_("count"))
+		.where(review.venue.isin(venue_names) & (review.status == "Published"))
+		.groupby(review.venue)
+	).run(as_dict=True)
+	return {
+		row.venue: {"avg_rating": round(float(row.avg or 0) * STARS, 1), "review_count": row.count}
+		for row in rows
+	}
+
+
+def _venue_card(venue, summary):
+	summary = summary or {"avg_rating": 0, "review_count": 0}
 	return {
 		"slug": venue.slug,
 		"venue_name": venue.venue_name,
 		"city": venue.city,
 		"cover_image": venue.cover_image,
 		"base_price": venue.base_price,
-		"currency": venue.currency,
 		"avg_rating": summary["avg_rating"],
 		"review_count": summary["review_count"],
 	}
