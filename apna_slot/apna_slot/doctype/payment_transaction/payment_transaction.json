@@ -9,6 +9,7 @@
   "order",
   "amount",
   "gateway",
+  "gateway_order_id",
   "status",
   "gateway_ref",
   "paid_on"
@@ -43,6 +44,11 @@
    "fieldtype": "Select",
    "label": "Gateway",
    "options": "Mock\nRazorpay"
+  },
+  {
+   "fieldname": "gateway_order_id",
+   "fieldtype": "Data",
+   "label": "Gateway Order ID"
   },
   {
    "default": "Pending",

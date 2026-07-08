@@ -10,6 +10,7 @@ from frappe import _
 from frappe.query_builder.functions import Avg, Count
 from frappe.utils import add_to_date, get_datetime, now_datetime
 
+from apna_slot.engine.payments import gateway_for
 from apna_slot.engine.slots import get_slots_for
 
 HOLD_MINUTES = 10
@@ -263,15 +264,21 @@ def hold_slots(venue: str | int, slots: list | str, customer: dict | str):
 
 
 @frappe.whitelist(allow_guest=True)
-def confirm_payment(payment: str):
-	"""Mock gateway: mark the payment Success and confirm the order + all lines."""
+def confirm_payment(payment: str, razorpay_payment_id: str = None, razorpay_signature: str = None):
+	"""Verify the gateway result, then confirm the order + all lines.
+
+	Mock trusts the caller; a real gateway verifies a signed callback so a
+	tampered or replayed payment can never drive an order to Confirmed.
+	"""
 	pay = frappe.get_doc("Payment Transaction", payment)
 	order = frappe.get_doc("Booking Order", pay.order)
 	_assert_confirmable(pay, order)
 
+	pay.gateway_ref = gateway_for(pay).verify(
+		pay, {"razorpay_payment_id": razorpay_payment_id, "razorpay_signature": razorpay_signature}
+	)
 	pay.status = "Success"
 	pay.paid_on = now_datetime()
-	pay.gateway_ref = f"MOCK-{pay.name}"
 	pay.save(ignore_permissions=True)
 
 	order.sync_status("Confirmed", confirmed_on=now_datetime())

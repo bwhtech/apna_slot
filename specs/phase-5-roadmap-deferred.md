@@ -19,7 +19,7 @@ MVP already left open.
 | **5.1** | Marketplace browse & search | MVP | ✅ |
 | **5.2** | Customer account area — "My Bookings" | MVP | ✅ |
 | **5.3** | Additional notification channels | Phase 4 email trigger | ✅ |
-| **5.4** | Real payment gateway | MVP | ⬜ |
+| **5.4** | Real payment gateway | MVP | 🔄 |
 | **5.5** | Customer self-cancellation & refunds | 5.4 | ⬜ |
 | **5.6** | Platform monetization / commission | 5.4 | ⬜ |
 | **5.7** | Per-resource custom schedules | MVP | ⬜ |
@@ -144,7 +144,22 @@ publisher receives a daily digest (agent-browser / log assertion e2e).
 
 ---
 
-## 5.4 — Real payment gateway ⬜
+## 5.4 — Real payment gateway 🔄
+
+**Shipped (thinnest slice).** The **gateway verify seam**. `confirm_payment` is no longer a
+trusting pass-through: it dispatches on the Payment Transaction's `gateway` to a new
+`engine/payments.py` strategy (`gateway_for` → `MockGateway` | `RazorpayGateway`).
+`RazorpayGateway.verify` recomputes Razorpay's HMAC-SHA256 signature over
+`f"{gateway_order_id}|{payment_id}"` with `razorpay_key_secret` (site config) and rejects a
+tampered/missing signature before an order can reach Confirmed; the verified `razorpay_payment_id`
+is stored as `gateway_ref`. Payment Transaction gains a `gateway_order_id` field. Mock stays the
+default (always accepts → `MOCK-<name>`), so the existing hold→pay→confirm flow, the frontend mock
+button, and every prior test are unchanged; `_assert_confirmable` already blocks duplicate/expired
+callbacks. Tests: 6 new in `test_payment_gateway.py` (mock confirms; Razorpay valid → Confirmed,
+tampered → rejected + stays Held, missing params rejected, duplicate rejected, unconfigured secret
+rejected) — 68 total green. **Deferred to the next widening** (need a real Razorpay app + sandbox
+keys): the Orders-API `create_order` at hold time, flipping the default gateway to Razorpay, the
+Checkout SDK launch on the frontend, and the sandbox agent-browser e2e.
 
 **Goal.** Swap the mock gateway for a real one using the bench's existing `payments` /
 `razorpay_frappe` (or `payu`) app. Booking flow and slot locking are **unchanged** — the

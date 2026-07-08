@@ -23,7 +23,7 @@ model / mechanisms are in [`specs/00-architecture.md`](specs/00-architecture.md)
 | **5.1** | Marketplace browse & search | MVP | ✅ |
 | **5.2** | Customer account area — "My Bookings" | MVP | ✅ |
 | **5.3** | Additional notification channels | Phase 4 email trigger | ✅ |
-| **5.4** | Real payment gateway | MVP | ⬜ |
+| **5.4** | Real payment gateway | MVP | 🔄 |
 | **5.5** | Customer self-cancellation & refunds | 5.4 | ⬜ |
 | **5.6** | Platform monetization / commission | 5.4 | ⬜ |
 | **5.7** | Per-resource custom schedules | MVP | ⬜ |
@@ -91,6 +91,23 @@ Thinnest thread; validates the spine (slot-lock + server pricing) before widenin
 
 _Newest first. One line per meaningful step (spec committed, phase started/shipped, decisions)._
 
+- **2026-07-08** — Phase 5.4 started (thinnest slice) — **gateway verify seam**. `confirm_payment`
+  is no longer a trusting pass-through: it dispatches on the Payment Transaction's `gateway` to a
+  new `engine/payments.py` strategy (`gateway_for` → `MockGateway` | `RazorpayGateway`).
+  `RazorpayGateway.verify` recomputes Razorpay's HMAC-SHA256 signature over
+  `f"{gateway_order_id}|{payment_id}"` with the `razorpay_key_secret` from site config and rejects a
+  tampered/missing signature before the order can reach Confirmed; the verified `razorpay_payment_id`
+  is stored as `gateway_ref`. Payment Transaction gains a `gateway_order_id` (Data) field. Mock stays
+  the default (`verify` always accepts → `MOCK-<name>` ref), so the existing hold→pay→confirm flow,
+  frontend mock button, and all prior tests are unchanged. `_assert_confirmable` already blocks
+  duplicate/expired callbacks. 6 new tests in `test_payment_gateway.py` (mock confirms; Razorpay
+  valid→Confirmed, tampered→rejected+stays Held, missing params rejected, duplicate rejected,
+  unconfigured secret rejected) — full app **68/68** green. Deviations / **deferred to the next
+  widening** (need a real Razorpay app + sandbox keys, unavailable in this env): the Orders-API
+  `create_order` call at hold time, flipping the default gateway to Razorpay, the Checkout SDK launch
+  (frontend still uses the mock button), and the sandbox agent-browser e2e. Secret lives in site
+  config (`razorpay_key_secret`) — no bespoke Settings DocType and no external app install for this
+  slice.
 - **2026-07-08** — Phase 5.3 fix-commit QA NIT resolved. `send_confirmation_sms` builds messages
   **before** probing `_sms_configured()` (`if not messages or not _sms_configured(): return`), so a
   guest/phone-less order short-circuits on the empty list and never flags a dark gateway — the signal
