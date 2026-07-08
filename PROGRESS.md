@@ -25,7 +25,7 @@ model / mechanisms are in [`specs/00-architecture.md`](specs/00-architecture.md)
 | **5.3** | Additional notification channels | Phase 4 email trigger | ✅ |
 | **5.4** | Real payment gateway | MVP | 🔄 |
 | **5.5** | Customer self-cancellation & refunds | 5.4 | 🔄 |
-| **5.6** | Platform monetization / commission | 5.4 | ⬜ |
+| **5.6** | Platform monetization / commission | 5.4 | 🔄 |
 | **5.7** | Per-resource custom schedules | MVP | ⬜ |
 | **5.8** | Operational hardening | as needed | ⬜ |
 
@@ -91,6 +91,18 @@ Thinnest thread; validates the spine (slot-lock + server pricing) before widenin
 
 _Newest first. One line per meaningful step (spec committed, phase started/shipped, decisions)._
 
+- **2026-07-09** — Phase 5.6 started (thinnest slice) — **commission split on confirmed payment**.
+  New `ApnaSlot Settings` single holds a `commission_rate` (Percent, default 0 → publisher keeps
+  everything, i.e. MVP behaviour until an operator opts in). `engine/commission.py::split(amount,
+  rate=None)` returns `(platform_fee, publisher_net)` — fee rounded to currency minor units, net is
+  always `gross − fee` (no rounding drift). Payment Transaction gains read-only `platform_fee` /
+  `publisher_net` fields; `PaymentTransaction.apply_commission()` records the split. `confirm_payment`
+  calls it right before saving the Success payment, so every confirmed booking persists its fee/net.
+  Gateway-agnostic (splits `pay.amount`), so the mock confirm thread carries it today — no dependency
+  on the live 5.4 cutover for the math. 4 new tests in `test_commission.py` (split takes the rate,
+  net == gross − fee, zero rate → full publisher credit, confirm persists the split) — full app
+  **79/79** green. **Deferred to the next widening:** the per-venue rate override, the publisher-net
+  **payout ledger** DocType, and surfacing gross/fee/net on the publisher dashboard.
 - **2026-07-09** — Phase 5.5 started (thinnest slice) — **customer self-cancellation (no refund)**.
   `api/customer.py::cancel_booking(order)` (auth-gated, owner-scoped via the Booking Order
   `customer` link — same scope as `get_my_bookings`) drives an upcoming Confirmed order through

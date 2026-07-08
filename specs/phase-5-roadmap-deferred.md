@@ -21,7 +21,7 @@ MVP already left open.
 | **5.3** | Additional notification channels | Phase 4 email trigger | ✅ |
 | **5.4** | Real payment gateway | MVP | 🔄 |
 | **5.5** | Customer self-cancellation & refunds | 5.4 | 🔄 |
-| **5.6** | Platform monetization / commission | 5.4 | ⬜ |
+| **5.6** | Platform monetization / commission | 5.4 | 🔄 |
 | **5.7** | Per-resource custom schedules | MVP | ⬜ |
 | **5.8** | Operational hardening | as needed | ⬜ |
 
@@ -238,7 +238,21 @@ inside the cutoff frees the slot with no/partial refund per policy (agent-browse
 
 ---
 
-## 5.6 — Platform monetization / commission ⬜
+## 5.6 — Platform monetization / commission 🔄
+
+**Shipped (thinnest slice).** The **commission split on each confirmed payment** — the tracer
+bullet. A new `ApnaSlot Settings` single holds a `commission_rate` (Percent, default 0 → the
+publisher keeps everything, i.e. MVP behaviour until an operator opts in).
+`engine/commission.py::split(amount, rate=None)` returns `(platform_fee, publisher_net)` — the fee
+rounded to currency minor units, the net always `gross − fee` (no rounding drift). Payment
+Transaction gains read-only `platform_fee` / `publisher_net` fields;
+`PaymentTransaction.apply_commission()` records the split and `confirm_payment` calls it right
+before saving the Success payment, so every confirmed booking persists its fee/net. The split is
+gateway-agnostic (it splits `pay.amount`), so the mock confirm thread carries it today with no
+dependency on the live 5.4 cutover. Tests: 4 new in `test_commission.py` (split takes the rate,
+net == gross − fee, zero rate → full publisher credit, confirm persists the split) — 79 total green.
+**Deferred to the next widening:** the per-venue rate override, the publisher-net **payout ledger**
+DocType, and surfacing gross/fee/net on the publisher dashboard.
 
 **Goal.** Introduce platform revenue (00-architecture decisions record "none for MVP"). Depends
 on real payments (5.4). Start with a per-booking % commission; convenience fee / subscription

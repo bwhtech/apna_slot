@@ -279,6 +279,7 @@ def confirm_payment(payment: str, razorpay_payment_id: str = None, razorpay_sign
 	)
 	pay.status = "Success"
 	pay.paid_on = now_datetime()
+	pay.apply_commission()
 	pay.save(ignore_permissions=True)
 
 	order.sync_status("Confirmed", confirmed_on=now_datetime())

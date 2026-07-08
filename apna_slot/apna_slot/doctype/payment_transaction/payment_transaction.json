@@ -12,7 +12,9 @@
   "gateway_order_id",
   "status",
   "gateway_ref",
-  "paid_on"
+  "paid_on",
+  "platform_fee",
+  "publisher_net"
  ],
  "fields": [
   {
@@ -67,6 +69,18 @@
    "fieldname": "paid_on",
    "fieldtype": "Datetime",
    "label": "Paid On"
+  },
+  {
+   "fieldname": "platform_fee",
+   "fieldtype": "Currency",
+   "label": "Platform Fee",
+   "read_only": 1
+  },
+  {
+   "fieldname": "publisher_net",
+   "fieldtype": "Currency",
+   "label": "Publisher Net",
+   "read_only": 1
   }
  ],
  "index_web_pages_for_search": 1,
