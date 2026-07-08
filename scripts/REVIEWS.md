@@ -1,3 +1,96 @@
+# QA Review — Phase 5.4 Gateway Create-Order Seam
+
+**Commit:** `3cea9dd` — feat: implement Phase 5.4 gateway create-order seam
+**Reviewer:** Senior QA
+**Date:** 2026-07-08
+**Status:** ✅ PASS — correct, symmetric to the verify seam; no regression (71/71). Ship. Closes prior
+review NIT #2 (verify never signs over `None`). 3 latent NITs, all deferred/keyless, none blocking.
+
+---
+
+## Scope reviewed
+
+Only the last commit `3cea9dd`: `engine/payments.py` (+`create_order` on both gateways, `_razorpay_key_id`,
+`_in_paise`), `api/public.py` (`_create_payment` allocates `gateway_order_id` at hold time),
+`tests/test_payment_gateway.py` (+3 tests), `PROGRESS.md` / `specs/phase-5-roadmap-deferred.md` (doc, excluded).
+
+## The change
+
+Symmetric to the verify seam. At **hold** time `_create_payment` now allocates a gateway order id:
+
+```python
+payment.insert(ignore_permissions=True)
+payment.db_set("gateway_order_id", gateway_for(payment).create_order(payment))
+```
+
+`MockGateway.create_order` returns `MOCK-ORDER-<name>`. `RazorpayGateway.create_order` lazily imports
+`razorpay`, builds a client from `frappe.conf` key-id + secret, calls the standard Orders API
+(`client.order.create({amount: paise, currency: "INR", receipt: payment.name})`) and returns `order["id"]`.
+
+## Verification done
+
+- **Tests:** `run-tests --module apna_slot.tests.test_payment_gateway` → **9/9 green** (6 prior + 3 new).
+  Full app `run-tests --app apna_slot` → **71/71 green** — no regression. Both commit claims confirmed.
+- **razorpay is really present:** `env/bin/python -c "import razorpay"` OK in the bench env, so the
+  lazy `import razorpay` + `patch("razorpay.Client")` test path is real, not skipped/vacuous. (The
+  system python has no razorpay — must run under the bench env; tests do.)
+- **Prior NIT #2 closed:** `gateway_order_id` is now populated at hold, so `verify` always signs over a
+  real order id, never `"None|<payment_id>"`. `create_order` and `verify` both dispatch on the same
+  `payment.gateway` via `gateway_for`, so the pair can never drift — whatever gateway a row uses, both
+  seams agree. `test_mock_gateway_order_id_set_at_hold` pins `gateway_order_id == MOCK-ORDER-<name>`.
+- **Mock (default/prod) path unchanged:** `_create_payment` still hardcodes `gateway="Mock"`, so
+  `create_order` is a trivial string format — no I/O on the guest hold path. Hold→pay→confirm and the
+  full prior suite stay green.
+- **Amount binding correct:** `_in_paise = int(round((amount or 0) * 100))` — rounds before int, so
+  `500 → 50000` paise; Razorpay wants integer paise. `test_razorpay_create_order_binds_amount_and_receipt`
+  asserts `amount == int(round(pay.amount*100))`, `receipt == pay.name`, and `auth == (KEY_ID, SECRET)` —
+  non-vacuous (MagicMock captures the call args).
+- **Fails closed, unconfigured:** `_razorpay_key_id`/`_razorpay_secret` throw if unset;
+  `test_razorpay_create_order_unconfigured_rejected` pops the secret and asserts `ValidationError`
+  (key-id present, secret evaluated second in the `auth` tuple → throws before the HTTP call).
+- **`create_order` must run post-insert:** `receipt = payment.name` (naming_series) exists only after
+  `insert`, so the `insert` → `db_set` ordering is necessary, not wasteful. `db_set` updates the
+  in-memory doc too, so `order.db_set("payment", payment.name)` on the next line still resolves.
+- **Secret handling:** key-id + secret read from `frappe.conf`, never persisted to a doc or logged;
+  `create_order` sends only amount/currency/receipt to the gateway — no sensitive leak.
+
+## Findings (non-blocking)
+
+### 1. 🔵 NIT (latent) — Razorpay `create_order` makes an external HTTP call inside the guest hold txn
+When Razorpay is flipped on, `create_order` does a synchronous `client.order.create` HTTP roundtrip at
+`public.py:417`, inside the guest-facing `hold_slots` request **after** the slot rows are inserted (so
+their `slot_key` unique-index locks are held). A slow/hung Razorpay API would hold DB row locks for the
+roundtrip → contention on the hold path. Also `_create_payment` runs **outside** the `hold_slots`
+savepoint try/except, so a gateway failure 500s the hold (request-level rollback → no partial state,
+**fails closed** — but ungraceful, no clean "gateway busy" reason). Cannot fire while Mock is the
+hardcoded default; worth a timeout + graceful handling when the real cutover lands.
+
+### 2. 🔵 NIT (latent) — currency hardcoded `"INR"` in `create_order`
+Same INR-only assumption as the verify seam and the frontend `money()` (`₹`). A non-INR venue would
+create the order in the wrong currency. Consistent with the rest of the app today; revisit at cutover.
+
+### 3. 🔵 NIT — `test_razorpay_create_order_unconfigured_rejected` is env-coupled
+It does not patch `razorpay.Client` and relies on `import razorpay` succeeding (line runs before the
+secret throw). If razorpay were absent it would error with `ImportError`, not the asserted
+`ValidationError`. Passes because the bench env has razorpay, but the assertion isn't isolated from the
+import. Purely test hygiene — the code under test is correct.
+
+## New defects introduced
+
+None blocking. Three latent/hygiene NITs above. No regression (71/71), Mock default path untouched, the
+once-only Held→Confirmed guarantee + `_assert_confirmable` gate intact, and the verify seam now always
+signs over a real order id.
+
+## Verdict
+
+Clean, minimal, symmetric seam. `create_order` mirrors `verify` through the same `gateway_for` dispatch,
+so the order id used for signing is always allocated by the same gateway that verifies it — closing the
+`None`-signing NIT structurally, not by patch. Amount/receipt binding is correct, unconfigured fails
+closed, and the Mock default keeps the whole prior flow and test suite green. The three NITs are all
+latent-until-Razorpay-cutover or test hygiene. **Approved.**
+
+---
+
 # QA Review — Phase 5.4 Gateway Verify Seam
 
 **Commit:** `e80e099` — feat: implement Phase 5.4 gateway verify seam
