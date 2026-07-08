@@ -41,7 +41,12 @@ Create specs in `specs/`. Maintain a `PROGRESS.md` file to track progress of imp
 
 ## Testing
 
-Use agent-browser to test e2e.
+Use agent-browser for quick manual e2e checks.
+
+Automated e2e uses Playwright (root `package.json`, specs in `e2e/`). Locally:
+`bench --site apnaslot.localhost execute apna_slot.e2e_seed.setup_e2e_data`, then from the
+app root `npm install && npx playwright install chromium && npm run test:e2e`. CI runs the
+same flow via `.github/workflows/ui-tests.yml`.
 
 ## Credentials
 
