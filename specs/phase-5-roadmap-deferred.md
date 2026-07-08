@@ -1,56 +1,227 @@
-# Phase 5 — Roadmap / Deferred
+# Phase 5 — Post-MVP (sequenced, ready for implementation)
 
-Explicitly **out of the MVP** (Phases 1–4). Captured here so the MVP schema stays forward-
-compatible. Not ordered; pick per demand. Each references how the MVP already leaves room.
+The MVP (Phases 0–4) is complete. This phase widens it into a marketplace product. The eight
+deferred items are now **ordered into tracer-bullet sub-phases** — each a thin vertical slice
+through every layer, independently shippable, building on the ones before it. Build in order.
 
-## 1. Real payment gateway
+**Ordering rationale.** Marketplace browse/search, My Bookings, and notification channels come
+first: they are the highest-value next steps and need **no payment work**. Real payments (5.4)
+then unblocks the money-dependent slices (cancellation/refunds, monetization). Schema-touching
+and operational work land last.
 
-Swap the mock for a real gateway using the bench's existing **`payments`** / **`razorpay_frappe`**
-(or `payu`) app. The `Payment Transaction` DocType (00-architecture §1.6) already carries
-`gateway` / `gateway_ref` and is the only integration seam. `confirm_payment` becomes a
-verify-signature/callback step instead of a pass-through; `hold_slot` still creates the Pending
-payment. Booking flow and slot locking are unchanged.
+Shared reference: [00-architecture.md](00-architecture.md). Each sub-phase notes the seams the
+MVP already left open.
 
-## 2. Customer self-cancellation & refunds
+**Legend:** ⬜ ready · 🔄 in progress · ✅ done
 
-Per-venue cancellation policy (e.g. free > 24h before start), a customer "Cancel booking"
-action, and a refund path (dependent on real payments). On cancel: Booking → `Cancelled`,
-`slot_key` rewritten to the inactive form (§2) → slot frees immediately. Add `cancelled_on`,
-`refund_status`, and policy fields on Venue.
+| Sub-phase | Slice | Depends on | Status |
+|---|---|---|---|
+| **5.1** | Marketplace browse & search | MVP | ⬜ |
+| **5.2** | Customer account area — "My Bookings" | MVP | ⬜ |
+| **5.3** | Additional notification channels | Phase 4 email trigger | ⬜ |
+| **5.4** | Real payment gateway | MVP | ⬜ |
+| **5.5** | Customer self-cancellation & refunds | 5.4 | ⬜ |
+| **5.6** | Platform monetization / commission | 5.4 | ⬜ |
+| **5.7** | Per-resource custom schedules | MVP | ⬜ |
+| **5.8** | Operational hardening | as needed | ⬜ |
 
-## 3. Marketplace browse & search
+---
 
-A public homepage listing all Published venues with filters (city, sport/category, date
-availability) and venue search — beyond the shareable-link discovery of the MVP. Reuses the
-existing public APIs; adds a `search_venues(...)` endpoint and public browse routes.
+## 5.1 — Marketplace browse & search ⬜
 
-## 4. Platform monetization
+**Goal.** A public homepage lists every Published venue with filters and search, so customers
+discover venues beyond a shared link.
 
-Commission or fees introduced in 00-architecture's decisions as "none for MVP". Options:
-per-booking % commission, flat convenience fee, or publisher subscription. Adds platform-fee /
-net-payout fields on Booking or Payment and a payout ledger; pairs with real payments.
+**Tracer bullet.** `search_venues()` returning all Published venues → a `/` browse page
+rendering venue cards → one filter (city) live. Widen to more filters after the thread is green.
 
-## 5. Per-resource custom schedules
+**Backend** (`api/public.py`, `allow_guest=True`, Published-only, `ignore_permissions=True`):
+- `search_venues(city=None, category=None, date=None, q=None, start=0, page_length=20)` →
+  `[{slug, venue_name, city, category, cover_image, base_price, currency, avg_rating,
+  review_count}]`. Reuses the Phase 2 public payload shape; leaks no `publisher`/draft data.
+- `date` availability filtering reuses `engine/slots.get_slots_for` (a venue matches if any
+  resource has an open slot that date).
 
-MVP shares availability + pricing at the venue level. Allow a resource to **override** the
-venue's weekly template, exceptions, or pricing (e.g. a premium court with different hours or
-price). Move (or duplicate) the availability/pricing child tables onto `Venue Resource`, with
-"inherit from venue" as the default.
+**Frontend.** Public routes: `/` (browse) and `/search`. Venue-card grid, filter bar (city,
+category, date, text), empty/loading states. Mobile-first, no auth. Reuse the venue card look
+from the public venue page.
 
-## 6. Customer account area ("My Bookings")
+**Tests.** Only Published venues returned; each filter narrows correctly; text search matches
+name/city; pagination; a draft venue never appears.
 
-The MVP already supports optional account creation and links `customer` on bookings. Build a
-customer-facing area to view upcoming/past bookings, re-book, and manage profile.
+**Acceptance.** `/` lists Published venues; filtering by city + date shows only matching venues
+with availability; clicking a card opens `/v/:slug`; drafts never surface (agent-browser e2e).
 
-## 7. Additional notification channels
+---
 
-SMS / WhatsApp booking confirmations and reminders (India-common for turf), reminder before
-slot start, and publisher digest emails. Extends the Phase 4 email trigger with more channels.
+## 5.2 — Customer account area — "My Bookings" ⬜
 
-## 8. Operational hardening (as needed)
+**Goal.** A logged-in customer views their upcoming and past bookings and re-books a slot. The
+MVP already offers optional account creation and links `customer` on the Booking Order.
 
-- Admin moderation/approval before a venue goes public.
-- Multi-currency / locale beyond INR.
-- Recurring bookings (book the same slot weekly).
-- Waitlist for fully-booked slots.
-- Analytics exports / reports for publishers.
+**Tracer bullet.** `get_my_bookings()` for the logged-in user → `/my/bookings` list → one
+booking's detail. Re-book and profile edit follow.
+
+**Backend** (`api/customer.py`, auth required, scoped to `frappe.session.user`):
+- `get_my_bookings()` → upcoming/past Booking Orders (with their slot lines) where
+  `customer` = the session user. Never returns another customer's data.
+- Permission scoping: Booking / Booking Order gain a **customer** read path alongside the
+  Phase 4 publisher scoping (`permission_query_conditions` + `has_permission` — extend the
+  shared helper, don't fork it).
+
+**Frontend.** Authenticated customer routes `/my/bookings` (upcoming + past tabs) and
+`/my/bookings/:order`. "Re-book" pre-fills the venue page cart with the same slot on a new date.
+Optional profile edit (name/phone/email). Reuse `ManageShell`-style nav for customers.
+
+**Tests.** A customer sees only their own orders; upcoming vs past split by slot datetime;
+cross-customer isolation; re-book routes to the venue with the slot pre-selected.
+
+**Acceptance.** Customer logs in → sees own upcoming/past bookings → opens one → re-books it;
+another customer's bookings are never visible (agent-browser e2e).
+
+---
+
+## 5.3 — Additional notification channels ⬜
+
+**Goal.** Extend the Phase 4 email-on-confirm trigger with SMS/WhatsApp confirmations, a
+pre-slot reminder, and a publisher digest — India-common for turf bookings.
+
+**Tracer bullet.** SMS confirmation on the existing Held→Confirmed transition (reuses the
+Phase 4 `on_update` guard + `enqueue`) → then reminder-before-slot → then digest.
+
+**Backend** (extend `notifications.py`):
+- Channel abstraction: `build_confirmation_messages` already pure/testable — add SMS/WhatsApp
+  renderers behind a small channel interface; send is best-effort (an outage never fails a
+  paid booking, same guarantee as Phase 4).
+- **Reminder:** a scheduled task (`tasks.py`) fires a message N minutes before slot start for
+  Confirmed bookings; idempotent (a `reminder_sent` flag on Booking).
+- **Publisher digest:** daily scheduled email summarising the publisher's upcoming bookings.
+- Provider config (SMS/WhatsApp gateway keys) in a single Settings DocType; channels toggle
+  per venue.
+
+**Tests.** Confirmation fans out to enabled channels only; reminder fires once (idempotent) and
+only for Confirmed future slots; digest scoped per publisher; mail/SMS outage never raises.
+
+**Acceptance.** Confirming a booking sends email + SMS; a reminder arrives once before the slot;
+publisher receives a daily digest (agent-browser / log assertion e2e).
+
+---
+
+## 5.4 — Real payment gateway ⬜
+
+**Goal.** Swap the mock gateway for a real one using the bench's existing `payments` /
+`razorpay_frappe` (or `payu`) app. Booking flow and slot locking are **unchanged** — the
+`Payment Transaction` DocType (00-architecture §1.6) is the only integration seam.
+
+**Tracer bullet.** `hold_slots` still creates the Pending `Payment Transaction`; the checkout
+launches the real gateway; `confirm_payment` becomes a **verify-signature/callback** step
+instead of a pass-through. One end-to-end sandbox payment confirms a booking.
+
+**Backend.**
+- `hold_slots` unchanged (creates Pending payment + 10-min hold).
+- Replace `confirm_payment` pass-through with gateway verification: on a valid
+  signature/callback, mark the `Payment Transaction` captured (store `gateway` / `gateway_ref`)
+  and drive the Booking Order Held→Confirmed. Reject invalid/duplicate callbacks.
+- Handle the abandoned-payment path: hold auto-expiry (Phase 3 `expire_holds`) already frees
+  the slot if payment never completes.
+
+**Frontend.** Checkout launches the gateway (redirect or SDK) instead of the mock button; the
+confirmation page is reached via the verified callback. Keep the 10-min countdown.
+
+**Tests.** Valid signature → Confirmed; tampered/invalid signature → rejected, slot stays held
+then expires; duplicate callback is idempotent; hold expiry frees the slot when payment never
+returns.
+
+**Acceptance.** A sandbox payment confirms a real booking and locks the slot; a failed/abandoned
+payment leaves the slot free after expiry (agent-browser e2e against gateway sandbox).
+
+---
+
+## 5.5 — Customer self-cancellation & refunds ⬜
+
+**Goal.** A customer cancels a booking under a per-venue policy; the slot frees immediately and
+(where policy allows) a refund is issued. Depends on real payments (5.4).
+
+**Tracer bullet.** Cancel with no refund first — Booking → `Cancelled`, `slot_key` rewritten to
+the inactive form (00-architecture §2) so the slot frees. Layer the refund path on after.
+
+**Backend.**
+- Venue gains cancellation-policy fields (e.g. free if > N hours before start); Booking gains
+  `cancelled_on` + `refund_status`.
+- `cancel_booking(order_or_booking)` (auth, owner-scoped): flips status, rewrites `slot_key` to
+  the inactive form → slot frees, evaluates policy, and (if refundable) triggers a gateway
+  refund via the 5.4 seam.
+
+**Frontend.** "Cancel booking" action in **My Bookings** (5.2) showing the policy outcome
+(free / partial / non-refundable) before confirming.
+
+**Tests.** Cancel frees the slot immediately (re-bookable); policy computes refund correctly at
+boundaries (just over / just under the cutoff); refund status transitions; non-owner cannot
+cancel.
+
+**Acceptance.** Customer cancels within the free window → slot frees + refund issued; cancelling
+inside the cutoff frees the slot with no/partial refund per policy (agent-browser e2e).
+
+---
+
+## 5.6 — Platform monetization / commission ⬜
+
+**Goal.** Introduce platform revenue (00-architecture decisions record "none for MVP"). Depends
+on real payments (5.4). Start with a per-booking % commission; convenience fee / subscription
+are variants of the same seam.
+
+**Tracer bullet.** Compute + persist a commission split on each confirmed payment (platform fee
+vs publisher net) → surface it → a simple payout ledger.
+
+**Backend.**
+- Platform-fee / net-payout fields on Booking or Payment Transaction; a commission rate in
+  platform settings (optionally per-venue override).
+- On confirmation, split the amount: `platform_fee` + `publisher_net`; record both. A **payout
+  ledger** DocType accrues publisher balances.
+
+**Frontend.** Publisher dashboard (Phase 4) shows gross / fee / net and a payout summary.
+
+**Tests.** Split math (rounding to currency minor units); net = gross − fee; ledger accrues per
+publisher; a zero-rate venue behaves like the MVP (full credit).
+
+**Acceptance.** A confirmed booking records the correct fee + net; the publisher dashboard shows
+net earnings and payout balance (unit + agent-browser e2e).
+
+---
+
+## 5.7 — Per-resource custom schedules ⬜
+
+**Goal.** Let a resource **override** the venue's weekly template, exceptions, or pricing (e.g.
+a premium court with different hours/price). MVP shares availability + pricing at venue level.
+
+**Tracer bullet.** One override — resource-level weekly hours — with "inherit from venue" as the
+default, threaded through `engine/slots.get_slots_for`. Extend to exceptions + pricing after.
+
+**Backend.**
+- Duplicate the availability/pricing child tables onto `Venue Resource` with an `inherit_from_venue`
+  default; `engine/slots` + `engine/pricing` resolve resource override first, else venue.
+- Backward-compatible: existing venues keep working (inherit = on).
+
+**Frontend.** Resource editor (Phase 1 SPA) gains an "Override venue schedule/pricing" toggle
+that reveals the resource-level tables.
+
+**Tests.** Inheriting resource matches venue slots/prices; overriding resource uses its own
+hours/pricing; mixed resources in one venue resolve independently; existing data unaffected.
+
+**Acceptance.** A premium resource with custom hours + price shows different slots/prices than a
+sibling that inherits, on the same venue (unit + agent-browser e2e).
+
+---
+
+## 5.8 — Operational hardening ⬜
+
+Ongoing backlog; pick per demand. Each is an independent slice on the same seams above.
+
+- **Admin moderation** — approval before a venue goes public (adds a review state to the
+  publish state machine).
+- **Multi-currency / locale** beyond INR.
+- **Recurring bookings** — book the same slot weekly (generates a series of holds/bookings).
+- **Waitlist** for fully-booked slots (notify when a hold expires / a booking cancels).
+- **Analytics exports / reports** for publishers.
+
+Each ships with its own tests + acceptance when scheduled.

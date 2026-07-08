@@ -14,7 +14,20 @@ model / mechanisms are in [`specs/00-architecture.md`](specs/00-architecture.md)
 | **2** | [Public venue page & availability](specs/phase-2-public-venue-availability.md) | ✅ |
 | **3** | [Booking, locking & mock payment](specs/phase-3-booking-locking-payment.md) | ✅ |
 | **4** | [Notifications, reviews & dashboard](specs/phase-4-notifications-reviews-dashboard.md) — MVP complete | ✅ |
-| **5** | [Roadmap / deferred](specs/phase-5-roadmap-deferred.md) | ⏸ post-MVP |
+| **5** | [Post-MVP roadmap](specs/phase-5-roadmap-deferred.md) — sequenced into 5.1–5.8 | ⬜ ready |
+
+### Phase 5 sub-phases (ready for implementation)
+
+| Sub-phase | Slice | Depends on | Status |
+|---|---|---|---|
+| **5.1** | Marketplace browse & search | MVP | ⬜ |
+| **5.2** | Customer account area — "My Bookings" | MVP | ⬜ |
+| **5.3** | Additional notification channels | Phase 4 email trigger | ⬜ |
+| **5.4** | Real payment gateway | MVP | ⬜ |
+| **5.5** | Customer self-cancellation & refunds | 5.4 | ⬜ |
+| **5.6** | Platform monetization / commission | 5.4 | ⬜ |
+| **5.7** | Per-resource custom schedules | MVP | ⬜ |
+| **5.8** | Operational hardening | as needed | ⬜ |
 
 ---
 
@@ -78,6 +91,13 @@ Thinnest thread; validates the spine (slot-lock + server pricing) before widenin
 
 _Newest first. One line per meaningful step (spec committed, phase started/shipped, decisions)._
 
+- **2026-07-08** — Phase 5 marked **ready for implementation**. Rewrote
+  `phase-5-roadmap-deferred.md`: the 8 deferred items are now sequenced into tracer-bullet
+  sub-phases **5.1–5.8**, each with goal / tracer bullet / backend / frontend / tests /
+  acceptance. Ordering: marketplace (5.1), My Bookings (5.2), notification channels (5.3) go
+  first (highest value, no payment work); real payments (5.4) then unblocks cancellation/refunds
+  (5.5) and monetization (5.6); per-resource schedules (5.7) and operational hardening (5.8)
+  last. No code yet — status ⬜ ready.
 - **2026-07-08** — Phase 4 shipped → **MVP complete**. (A) `notifications.py`: Booking Order
   `on_update` doc_event fires only on the real Held→Confirmed transition (`get_doc_before_save`
   guard, never on insert), enqueues one customer + one publisher email listing every slot

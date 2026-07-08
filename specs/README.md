@@ -58,7 +58,7 @@ de-risk the architecture before the fuller phases widen it.
 | **2** | [phase-2-public-venue-availability.md](phase-2-public-venue-availability.md) | Public link shows the venue + live slot availability & prices |
 | **3** | [phase-3-booking-locking-payment.md](phase-3-booking-locking-payment.md) | End-to-end booking of one or **multiple slots** with slot locking + mock payment |
 | **4** | [phase-4-notifications-reviews-dashboard.md](phase-4-notifications-reviews-dashboard.md) | Email confirmations, reviews, publisher dashboard — **MVP complete** |
-| **5** | [phase-5-roadmap-deferred.md](phase-5-roadmap-deferred.md) | Roadmap: cancellation, marketplace, real payments, commission, etc. |
+| **5** | [phase-5-roadmap-deferred.md](phase-5-roadmap-deferred.md) | Post-MVP, sequenced 5.1–5.8: marketplace, My Bookings, notification channels, real payments, cancellation/refunds, commission, per-resource schedules, hardening |
 
 **Shared reference:** [00-architecture.md](00-architecture.md) — the full data model, roles &
 permissions, slot-locking design, pricing engine, API surface, and frontend architecture that
