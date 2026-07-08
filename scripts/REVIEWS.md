@@ -1,3 +1,225 @@
+# QA Review — Phase 5.6 Commission Split Seam
+
+**Commit:** `ccac9a1` — feat: implement Phase 5.6 commission split seam
+**Reviewer:** Senior QA
+**Date:** 2026-07-09
+**Status:** ✅ PASS — correct, minimal, gateway-agnostic; net = gross − fee (no drift); default 0 keeps
+MVP behaviour; single guarded call site (no double-count). No regression (79/79). Ship. 4 non-blocking
+NITs (all latent / test-hygiene).
+
+---
+
+## Scope reviewed
+
+Only the last commit `ccac9a1`: `engine/commission.py` (new — `commission_rate`, `split`), new
+`ApnaSlot Settings` single (`commission_rate` Percent, default 0), `payment_transaction.py`
+(+`apply_commission`), `payment_transaction.json` (+read-only `platform_fee` / `publisher_net`),
+`api/public.py` (`confirm_payment` calls `apply_commission()` before save),
+`tests/test_commission.py` (+4 tests), `PROGRESS.md` / `specs/phase-5-roadmap-deferred.md` (doc,
+excluded).
+
+## The change
+
+At **confirm** time, before the payment is saved Success, the gross is split into a platform fee +
+publisher net and both are persisted on the Payment Transaction:
+
+```python
+pay.status = "Success"
+pay.paid_on = now_datetime()
+pay.apply_commission()          # platform_fee, publisher_net = split(pay.amount)
+pay.save(ignore_permissions=True)
+order.sync_status("Confirmed", ...)
+```
+
+`split(amount, rate=None)` reads `ApnaSlot Settings.commission_rate` (default 0), computes
+`fee = flt(amount * rate / 100, 2)` and `net = amount - fee`. The customer still pays the full
+`total_amount`; the split is a record only (platform takes its cut from gross). Matches the spec.
+
+## Verification done
+
+- **Tests:** `run-tests --module apna_slot.tests.test_commission` → **4/4 green**. Full app
+  `run-tests --app apna_slot` → **79/79 green** — no regression. Both commit claims confirmed.
+- **No rounding drift:** `pay.amount` is `order.total_amount` (Currency, 2dp). `fee` is rounded to 2,
+  `net = amount − fee` is defined by subtraction so `fee + net == gross` exactly.
+  `test_split_net_is_always_gross_minus_fee` pins it (`fee + net == 333.33`). Both fields are Currency
+  → DB-rounded on save; `test_confirm_records_the_split` reads them back and asserts
+  `platform_fee == amount/10`, `publisher_net == amount − fee` at a 10% rate. Non-vacuous.
+- **Default 0 preserves MVP:** field default `0` → `fee == 0`, `net == full amount` → publisher keeps
+  everything, exactly today's behaviour. `test_zero_rate_gives_the_publisher_everything` proves
+  `split(1000, 0) == (0, 1000)`.
+- **Gateway-agnostic:** `split(pay.amount)` — no dependency on the live 5.4 cutover; the hardcoded-Mock
+  confirm thread carries it now. `_create_payment` sets `payment.amount = order.total_amount`, so the
+  split is over the real booked gross.
+- **Single, guarded call site:** grep confirms `apply_commission()` is called only in `confirm_payment`,
+  **after** `_assert_confirmable` (which throws unless `pay.status == "Pending"`). A replayed/duplicate
+  callback rejects at that gate, so the split can never be applied twice → no double-count. Runs before
+  `pay.save`, so the fee/net persist atomically with the Success transition.
+- **Not client-settable:** `platform_fee` / `publisher_net` are `read_only: 1` and computed server-side
+  from settings + `pay.amount`; no callback field feeds them. `ApnaSlot Settings` is System-Manager
+  write only.
+- **Single migrated:** `set_single_value`/`get_single_value` on `ApnaSlot Settings.commission_rate`
+  resolve in tests → the new Single DocType is applied to the DB.
+
+## Findings (non-blocking)
+
+### 1. 🔵 NIT (latent) — `commission_rate` has no bounds; a misconfigured rate silently inverts the split
+The `commission_rate` Percent field carries no min/max and `split` never clamps. An operator entering
+`> 100` yields a **negative `publisher_net`**; a negative rate yields a negative fee. Cannot fire on
+the MVP default (0), and it's operator-controlled, but the moment a payout ledger reads `publisher_net`
+a bad rate becomes real money owed. Add a `0..100` guard (field `non_negative`/validation or a clamp in
+`split`) when the per-venue override / payout ledger lands.
+
+### 2. 🔵 NIT (test hygiene) — `test_confirm_records_the_split` sets the Single to 10% and never resets it
+It calls `set_single_value("ApnaSlot Settings", "commission_rate", 10)` with no tearDown. The txn
+rollback reverts the DB row, but the single-value **cache** can retain `10` in-process, so a later
+test's confirmed payment could silently carry a 10% fee. Harmless today — no other test asserts
+`platform_fee`/`publisher_net` — but a future zero-fee assertion would flake by test order. Reset to 0
+in a `tearDown` (or `addCleanup`).
+
+### 3. 🔵 NIT (latent) — fee precision hardcoded `2`, not "currency minor units" as the commit claims
+`flt(..., 2)` assumes a 2-minor-unit currency. Correct for INR (the whole app's assumption — same as
+the verify/create_order seams and `money()`'s `₹`), but a 0- or 3-decimal currency would round the fee
+wrong. Revisit at multi-currency; the docstring/commit wording ("currency minor units") slightly
+overstates today's hardcode.
+
+### 4. 🔵 NIT (cosmetic) — `split` returns an unrounded `net`
+`net = flt(amount) − fee` has no precision arg, so a direct `split()` consumer could see float epsilon
+(e.g. `…9994`). Benign here — it lands in a Currency field that DB-rounds on save — but round `net` to
+2 for symmetry with `fee` before it feeds anything other than a Currency field (e.g. a future payout
+calculation).
+
+## New defects introduced
+
+None blocking. Four NITs above (one latent rate-bounds, one test-hygiene reset, one hardcoded-2dp, one
+unrounded return). No regression (79/79), the Mock/hold/confirm spine untouched, the once-only
+Held→Confirmed + `_assert_confirmable` gate intact, and the split can't double-apply on replay.
+
+## Verdict
+
+Clean, minimal monetization tracer bullet. The split rides the existing confirm thread with one guarded
+call, `net = gross − fee` is drift-free, both fields are read-only/server-computed, and the default-0
+rate keeps the MVP "publisher keeps everything" behaviour byte-for-byte. Gateway-agnostic, so no
+dependency on the 5.4 cutover. 79/79 green, no regression. The four NITs are all latent-until-widening
+(rate bounds, multi-currency precision) or test hygiene. **Approved.**
+
+---
+
+# QA Review — Phase 5.5 Customer Self-Cancellation (no-refund slice)
+
+**Commit:** `7992b57` — feat: implement Phase 5.5 customer self-cancellation (no-refund slice)
+**Reviewer:** Senior QA
+**Date:** 2026-07-09
+**Status:** ✅ PASS — correct, owner-scoped, fails closed; slot-freeing proven non-vacuously; no
+regression (75/75). Ship. 4 non-blocking NITs (all latent / test-hygiene / documented-deferral).
+
+---
+
+## Scope reviewed
+
+Only the last commit `7992b57`: `api/customer.py` (+`cancel_booking` + `_my_cancellable_order`,
+`_assert_owns`, `_has_upcoming_slot`), `tests/test_customer_api.py` (+4 tests, fixture return
+captured into `self.alice_future`/`self.alice_past`), `frontend/src/customer.js` (+`cancelBooking`),
+`frontend/src/pages/MyBookings.vue` (inline Cancel action, `load()` extracted),
+`PROGRESS.md` / `specs/phase-5-roadmap-deferred.md` (doc, excluded).
+
+## The change
+
+A logged-in customer cancels their **own upcoming Confirmed** order:
+
+```python
+_assert_logged_in()
+doc = _my_cancellable_order(order)   # get_doc → _assert_owns → status=="Confirmed" → _has_upcoming_slot
+doc.sync_status("Cancelled")         # rewrites every line slot_key to base::name → slots free
+return {"ok": True, "order": doc.name, "status": doc.status}
+```
+
+`sync_status` re-saves the order + each `Booking` line to Cancelled; `Booking.set_slot_key`
+(`booking.py:42`) drops the row out of `ACTIVE_STATUSES`, so its `slot_key` flips from `base` to
+`base::name` — the unique index frees, slot re-bookable immediately.
+
+## Verification done
+
+- **Tests:** `run-tests --module apna_slot.tests.test_customer_api` → **8/8 green** (4 prior + 4 new).
+  Full app `run-tests --app apna_slot` → **75/75 green** — no regression. Both commit/PROGRESS claims
+  confirmed.
+- **Frontend builds:** `vite build` → clean; `MyBookings` chunk compiles. `Button` `theme="red"` +
+  `variant="subtle"/"solid"` are valid frappe-ui props.
+- **Owner scope, fails closed:** `_assert_owns` throws `PermissionError` when `order.customer !=
+  session.user`. `customer` is `Link → User`; a guest/unlinked order (`customer is None`) →
+  `None != user` → throws. Non-owner cannot cancel. `test_non_owner_cannot_cancel` proves bob can't
+  touch alice's order **and** it stays Confirmed (non-vacuous). `get_doc` doesn't check row perms,
+  but `_assert_owns` throws **before** any mutation and nothing is returned first — no leak; same
+  explicit-filter guard model as `get_my_bookings`.
+- **Guest rejected first:** `_assert_logged_in` throws before any DB read. `test_guest_cannot_cancel`.
+- **Time guard is the tested branch:** a **past** Confirmed order passes the status gate, then
+  `_has_upcoming_slot` (`any(_slot_datetime(line) >= now)`) is False → `ValidationError`.
+  `test_past_booking_cannot_be_cancelled` isolates exactly the time branch (status guard already
+  satisfied). `now_datetime()` vs `_slot_datetime` are both naive system-local — same convention as
+  the proven `get_my_bookings` split, no tz drift.
+- **Slot-freeing proven non-vacuous:** `test_cancel_marks_cancelled_and_frees_the_slot` cancels, then
+  inserts a fresh Confirmed booking at the **same** resource/date/start. `slot_key` is `unique: 1`
+  (`booking.json`) — had cancel left `slot_key == base`, the re-insert would hit a duplicate-key
+  error and fail the test. It passes → the base key was genuinely freed. Also asserts the line row is
+  Cancelled and the order drops out of `get_my_bookings` (status filter). Real path, no vacuity.
+- **No stray notification on cancel:** `on_booking_order_update` enqueues only on
+  `_confirmed_transition` (`doc.status == "Confirmed" and before.status != "Confirmed"`). The
+  Confirmed→Cancelled re-save has `doc.status == "Cancelled"` → False → no email/SMS. `Booking`
+  (the line) has **no** `doc_events` hook, so line re-saves fire nothing. PROGRESS claim accurate.
+- **Atomic:** the whole call runs in the request txn — a mid-`sync_status` line-save failure rolls
+  back order + all lines together. No partial "order Cancelled, lines still Confirmed" state.
+- **No double-refund risk:** no-refund slice; a repeated cancel hits the `status != "Confirmed"`
+  gate on the second call (already Cancelled) → throws. Idempotent-safe.
+
+## Findings (non-blocking)
+
+### 1. 🔵 NIT — frontend `cancel()` has no `catch`; a failed cancel is silent
+`MyBookings.vue` `cancel()` uses `try/finally` with no `catch`. If `cancelBooking` rejects (server
+throw — e.g. the order raced to non-cancellable, or a session drop), the spinner clears in `finally`
+but no error surfaces and `confirmingOrder` stays set (bar remains, retry possible). Inconsistent
+with the load path, which has an explicit `error` state. frappe-ui `call` may or may not toast the
+server message. Add a `catch` → inline error/toast. Purely UX polish — booking state is correct
+either way (backend fails closed).
+
+### 2. 🔵 NIT (test coverage) — the status-guard branch is untested
+No test drives a **non-Confirmed** order (Held / already-Cancelled) into `cancel_booking` to assert
+the "Only a confirmed booking can be cancelled." reject. The four new tests cover owner/guest/time +
+happy, but the `doc.status != "Confirmed"` branch (and double-cancel) is uncovered. Code is correct;
+a one-line test on a Held order would pin it.
+
+### 3. 🔵 NIT (latent) — `sync_status` re-save recomputes each line `amount`
+Re-saving a `Booking` re-runs `validate → set_amount` (`compute_price`), so a Cancelled line's
+`amount` silently re-derives from the venue's **current** pricing; `sync_status` never calls
+`recompute_total`, so `order.total_amount` stays the original. Cosmetic today (Cancelled, no refund),
+but once the deferred refund path computes off line amounts it must read the paid figure, not a
+re-derived one. Worth a guard when 5.4 refunds land.
+
+### 4. 🔵 NIT (documented deferral) — no cancellation notification + coarse multi-slot semantics
+By design (documented in PROGRESS/spec): no "your booking is cancelled" email/SMS, no refund/policy.
+Also `_has_upcoming_slot` uses `any(...)`, so a mixed past+future multi-slot order is cancellable and
+frees its already-past slots too (harmless). Fine for the tracer slice; flagging so the refund/notify
+widening is not read as done.
+
+## New defects introduced
+
+None blocking. Four NITs above (one UX, one test-hygiene, one latent, one documented deferral). No
+regression (75/75), Mock/hold/confirm paths untouched, the once-only Held→Confirmed guarantee intact,
+and cancel correctly fires no confirmation notification.
+
+> Note (app-wide, not this commit): `cancel_booking` is a bare `@frappe.whitelist()` (GET-reachable,
+> state-changing) — the same convention as `hold_slots`/`confirm_payment`. Pre-existing, not
+> introduced here; harden the whole surface to `methods=["POST"]` in one pass if desired.
+
+## Verdict
+
+Clean, minimal cancellation slice built on the existing `sync_status`/`slot_key` spine — no new
+lifecycle machinery. Owner scope + guest + status + already-started all fail closed, the slot-free is
+proven by a real re-book against the unique index, the Confirmed→Cancelled re-save correctly sends no
+notification, and the whole thing is atomic in the request txn. 75/75 green, frontend builds. The
+four NITs are UX polish, a test-coverage gap on the status branch, a latent amount-recompute to watch
+when refunds land, and documented deferrals. **Approved.**
+
+---
+
 # QA Review — Phase 5.4 Gateway Create-Order Seam
 
 **Commit:** `3cea9dd` — feat: implement Phase 5.4 gateway create-order seam
