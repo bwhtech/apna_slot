@@ -86,7 +86,7 @@ _CUSTOMER_TEMPLATE = """
 <p>Your booking at <b>{{ venue.venue_name }}</b> is confirmed. Order <b>{{ order.name }}</b>.</p>
 <ul>
 {% for line in lines %}
-	<li>{{ line.resource_name }} — {{ line.booking_date }}, {{ line.start }}–{{ line.end }}
+	<li>{{ line.resource_name }} — {{ line.booking_date }}, {{ line.start }}-{{ line.end }}
 		(₹{{ "{:,.0f}".format(line.amount or 0) }})</li>
 {% endfor %}
 </ul>
@@ -103,7 +103,7 @@ _PUBLISHER_TEMPLATE = """
 	{% if order.customer_email %}· {{ order.customer_email }}{% endif %}</p>
 <ul>
 {% for line in lines %}
-	<li>{{ line.resource_name }} — {{ line.booking_date }}, {{ line.start }}–{{ line.end }}
+	<li>{{ line.resource_name }} — {{ line.booking_date }}, {{ line.start }}-{{ line.end }}
 		(₹{{ "{:,.0f}".format(line.amount or 0) }})</li>
 {% endfor %}
 </ul>

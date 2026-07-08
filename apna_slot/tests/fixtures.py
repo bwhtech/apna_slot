@@ -63,7 +63,9 @@ def line(resource, date, slot):
 	return {"resource": resource, "date": date, "start": slot["start"]}
 
 
-def make_confirmed_booking(venue, resource, date, start="10:00:00", email=None, customer=None, status="Confirmed"):
+def make_confirmed_booking(
+	venue, resource, date, start="10:00:00", email=None, customer=None, status="Confirmed"
+):
 	"""A Confirmed order + one line, bypassing slot availability (test-only)."""
 	order = frappe.new_doc("Booking Order")
 	order.venue = venue

@@ -38,5 +38,5 @@ class TestPricing(IntegrationTestCase):
 		self.assertEqual(compute_price(self.venue, "Sunday", "10:00:00"), 700)
 
 	def test_band_end_is_exclusive(self):
-		# Peak band is 18:00–22:00; 22:00 start does not match.
+		# Peak band is 18:00-22:00; 22:00 start does not match.
 		self.assertEqual(compute_price(self.venue, "Monday", "22:00:00"), 500)
