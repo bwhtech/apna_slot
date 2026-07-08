@@ -16,7 +16,7 @@ MVP already left open.
 
 | Sub-phase | Slice | Depends on | Status |
 |---|---|---|---|
-| **5.1** | Marketplace browse & search | MVP | ⬜ |
+| **5.1** | Marketplace browse & search | MVP | ✅ |
 | **5.2** | Customer account area — "My Bookings" | MVP | ⬜ |
 | **5.3** | Additional notification channels | Phase 4 email trigger | ⬜ |
 | **5.4** | Real payment gateway | MVP | ⬜ |
@@ -27,7 +27,18 @@ MVP already left open.
 
 ---
 
-## 5.1 — Marketplace browse & search ⬜
+## 5.1 — Marketplace browse & search ✅
+
+**Shipped (thinnest slice).** `search_venues(city, q, start, page_length)` + `list_cities()`
+(both `allow_guest`, Published-only, card payload — no `publisher`/draft leak) → `/` browse page
+(`Browse.vue` + `VenueCard.vue`) with a live **city** filter and text search over name/city.
+`home_page = "v"` serves the SPA at the site root; the card grid reuses the public-venue look.
+Card click → `/v/:slug`. **Deferred to the next widening:** the `category` filter (no venue-level
+category field yet — category lives on Venue Resource), `date` availability filtering
+(`get_slots_for` reuse), pagination UI, and a separate `/search` route (the single `/` page does
+browse + search + filter). Tests: 4 new in `test_public_api.py` (published-only / drafts &
+`publisher` hidden, city filter, text match, `list_cities`) — 53 total green. agent-browser e2e
+green (`/` lists 6 Published venues → Mumbai filter → 1 card → opens `/v/sunrise-sports-club`).
 
 **Goal.** A public homepage lists every Published venue with filters and search, so customers
 discover venues beyond a shared link.

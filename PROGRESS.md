@@ -14,13 +14,13 @@ model / mechanisms are in [`specs/00-architecture.md`](specs/00-architecture.md)
 | **2** | [Public venue page & availability](specs/phase-2-public-venue-availability.md) | ✅ |
 | **3** | [Booking, locking & mock payment](specs/phase-3-booking-locking-payment.md) | ✅ |
 | **4** | [Notifications, reviews & dashboard](specs/phase-4-notifications-reviews-dashboard.md) — MVP complete | ✅ |
-| **5** | [Post-MVP roadmap](specs/phase-5-roadmap-deferred.md) — sequenced into 5.1–5.8 | ⬜ ready |
+| **5** | [Post-MVP roadmap](specs/phase-5-roadmap-deferred.md) — sequenced into 5.1–5.8 | 🔄 |
 
 ### Phase 5 sub-phases (ready for implementation)
 
 | Sub-phase | Slice | Depends on | Status |
 |---|---|---|---|
-| **5.1** | Marketplace browse & search | MVP | ⬜ |
+| **5.1** | Marketplace browse & search | MVP | ✅ |
 | **5.2** | Customer account area — "My Bookings" | MVP | ⬜ |
 | **5.3** | Additional notification channels | Phase 4 email trigger | ⬜ |
 | **5.4** | Real payment gateway | MVP | ⬜ |
@@ -91,6 +91,19 @@ Thinnest thread; validates the spine (slot-lock + server pricing) before widenin
 
 _Newest first. One line per meaningful step (spec committed, phase started/shipped, decisions)._
 
+- **2026-07-08** — Phase 5.1 shipped (thinnest slice) — **marketplace browse**. Backend:
+  `search_venues(city, q, start, page_length)` + `list_cities()` in `api/public.py`
+  (`allow_guest`, Published-only, card payload via `_venue_card`; `or_filters` text search over
+  name/city; reuses `_review_summary` for avg/count — no `publisher`/draft leak). `home_page = "v"`
+  now serves the SPA at the site root. Frontend: `Browse.vue` (card grid + city dropdown + search)
+  + `browse/VenueCard.vue`; vue-router `/` → Browse. 4 new tests (53 total green); agent-browser
+  e2e green (`/` lists 6 Published venues → Mumbai filter → 1 card → opens `/v/sunrise-sports-club`;
+  drafts never surface). Deviations: (1) `category`/`date` filters + pagination UI + separate
+  `/search` route **deferred** to the next widening — the single `/` page does browse+search+city
+  (tracer bullet was "one filter live"); no venue-level `category` field exists (it's on Venue
+  Resource). (2) frappe-ui `FormControl type="select"` renders a **button-combobox** (not native
+  `<select>`) in this build — drive it by click, not CDP `select`. (3) rebuilt SPA is gitignored —
+  run `yarn --cwd frontend build`.
 - **2026-07-08** — Phase 5 marked **ready for implementation**. Rewrote
   `phase-5-roadmap-deferred.md`: the 8 deferred items are now sequenced into tracer-bullet
   sub-phases **5.1–5.8**, each with goal / tracer bullet / backend / frontend / tests /

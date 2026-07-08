@@ -80,6 +80,66 @@ def _review_summary(venue_name):
 
 
 @frappe.whitelist(allow_guest=True)
+def search_venues(
+	city: str | None = None,
+	q: str | None = None,
+	start: int = 0,
+	page_length: int = 20,
+):
+	"""Marketplace listing — Published venues only, in card shape.
+
+	One live filter (city) plus text search over name/city; leaks no
+	``publisher`` or draft data. Category/date filters widen this later.
+	"""
+	filters = {"status": "Published"}
+	if city:
+		filters["city"] = city
+	venues = frappe.get_all(
+		"Venue",
+		filters=filters,
+		or_filters=_text_filters(q),
+		fields=["name", "venue_name", "slug", "city", "cover_image", "base_price", "currency"],
+		order_by="venue_name asc",
+		start=int(start),
+		page_length=int(page_length),
+	)
+	return [_venue_card(venue) for venue in venues]
+
+
+def _text_filters(q):
+	if not q:
+		return None
+	like = f"%{q}%"
+	return [["venue_name", "like", like], ["city", "like", like]]
+
+
+def _venue_card(venue):
+	summary = _review_summary(venue.name)
+	return {
+		"slug": venue.slug,
+		"venue_name": venue.venue_name,
+		"city": venue.city,
+		"cover_image": venue.cover_image,
+		"base_price": venue.base_price,
+		"currency": venue.currency,
+		"avg_rating": summary["avg_rating"],
+		"review_count": summary["review_count"],
+	}
+
+
+@frappe.whitelist(allow_guest=True)
+def list_cities():
+	"""Distinct cities across Published venues — powers the browse filter."""
+	return frappe.get_all(
+		"Venue",
+		filters={"status": "Published", "city": ["is", "set"]},
+		distinct=True,
+		pluck="city",
+		order_by="city asc",
+	)
+
+
+@frappe.whitelist(allow_guest=True)
 def create_review(booking: str, rating: int | float | str, comment: str | None = None):
 	"""Post one review for a Confirmed booking the caller owns (guest allowed, gated)."""
 	stars = _valid_stars(rating)

@@ -57,7 +57,8 @@ app_license = "mit"
 # ----------
 
 # application home page (will override Website Settings)
-# home_page = "login"
+# The SPA (www/v.html) also serves the marketplace browse page at `/`.
+home_page = "v"
 
 # website user home page (by Role)
 # role_home_page = {

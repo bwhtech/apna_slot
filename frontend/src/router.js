@@ -9,6 +9,11 @@ export const router = createRouter({
   history: createWebHistory(),
   routes: [
     {
+      path: '/',
+      name: 'Browse',
+      component: () => import('./pages/Browse.vue'),
+    },
+    {
       path: '/v/:slug',
       name: 'Venue',
       component: () => import('./pages/VenuePage.vue'),
