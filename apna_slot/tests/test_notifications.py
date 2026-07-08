@@ -66,5 +66,16 @@ class TestConfirmationEmails(IntegrationTestCase):
 	def test_sms_outage_never_raises(self):
 		hold = self._hold(self.slots[0])
 		order_doc = frappe.get_doc("Booking Order", hold["order"])
-		with patch("apna_slot.notifications.send_sms", side_effect=Exception("gateway down")):
+		with patch("apna_slot.notifications._sms_configured", return_value=True), patch(
+			"apna_slot.notifications.send_sms", side_effect=Exception("gateway down")
+		):
 			notifications.send_confirmation_sms(order_doc)  # best-effort: must not raise
+
+	def test_sms_skipped_when_gateway_unconfigured(self):
+		hold = self._hold(self.slots[0])
+		order_doc = frappe.get_doc("Booking Order", hold["order"])
+		with patch("apna_slot.notifications._sms_configured", return_value=False), patch(
+			"apna_slot.notifications.send_sms"
+		) as send:
+			notifications.send_confirmation_sms(order_doc)
+			send.assert_not_called()  # dark gateway → skipped, not a silent no-op send

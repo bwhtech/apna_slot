@@ -91,6 +91,14 @@ Thinnest thread; validates the spine (slot-lock + server pricing) before widenin
 
 _Newest first. One line per meaningful step (spec committed, phase started/shipped, decisions)._
 
+- **2026-07-08** — Phase 5.3 QA review resolved (all 4 findings). `send_confirmation_sms` now
+  short-circuits through `_sms_configured()` — an unconfigured SMS gateway logs once and skips
+  instead of `send_sms` silently no-op'ing (#1). `send_confirmations` builds `_slot_lines` once and
+  passes it into both channel builders (optional `lines=` arg), killing the double fetch + wasted
+  `resource_name` N+1 on the SMS path (#2). SMS payload sets `success_msg=False` (#3); the phone is
+  stripped before the empty-guard so a whitespace phone yields `[]` not a spurious error (#4). Added
+  `test_sms_skipped_when_gateway_unconfigured`; `test_sms_outage_never_raises` patches
+  `_sms_configured→True` to stay non-vacuous. 7/7 `test_notifications`, full app 61/61 green.
 - **2026-07-08** — Phase 5.3 shipped (thinnest slice) — **SMS confirmation channel**.
   `notifications.py` now fans confirmations out over channels: `on_update` enqueues
   `send_confirmations(order)` → `send_confirmation_emails` (unchanged) + `send_confirmation_sms`,

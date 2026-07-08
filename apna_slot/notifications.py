@@ -28,20 +28,31 @@ def _confirmed_transition(doc):
 
 
 def send_confirmations(order):
-	"""Fan the confirmation out to every channel for one order."""
+	"""Fan the confirmation out to every channel for one order (slot lines built once)."""
 	order_doc = frappe.get_doc("Booking Order", order)
-	send_confirmation_emails(order_doc)
-	send_confirmation_sms(order_doc)
+	lines = _slot_lines(order_doc)
+	send_confirmation_emails(order_doc, lines)
+	send_confirmation_sms(order_doc, lines)
 
 
-def send_confirmation_emails(order_doc):
-	for email in build_confirmation_emails(order_doc):
+def send_confirmation_emails(order_doc, lines=None):
+	for email in build_confirmation_emails(order_doc, lines):
 		_deliver(frappe.sendmail, email, order_doc.name, "email")
 
 
-def send_confirmation_sms(order_doc):
-	for message in build_confirmation_messages(order_doc):
+def send_confirmation_sms(order_doc, lines=None):
+	if not _sms_configured():
+		return
+	for message in build_confirmation_messages(order_doc, lines):
 		_deliver(send_sms, message, order_doc.name, "SMS")
+
+
+def _sms_configured():
+	"""Skip + flag when SMS Settings has no gateway — send_sms would silently no-op."""
+	if frappe.db.get_single_value("SMS Settings", "sms_gateway_url"):
+		return True
+	frappe.log_error(title="ApnaSlot: SMS gateway not configured — confirmation SMS skipped")
+	return False
 
 
 def _deliver(send, payload, order, channel):
@@ -52,10 +63,10 @@ def _deliver(send, payload, order, channel):
 		frappe.log_error(title=f"ApnaSlot: confirmation {channel} failed ({order})")
 
 
-def build_confirmation_emails(order_doc):
+def build_confirmation_emails(order_doc, lines=None):
 	"""One email for the customer, one for the venue publisher (both list all slots)."""
 	venue = frappe.get_cached_doc("Venue", order_doc.venue)
-	lines = _slot_lines(order_doc)
+	lines = _slot_lines(order_doc) if lines is None else lines
 	emails = []
 	if order_doc.customer_email:
 		emails.append(_customer_email(order_doc, venue, lines))
@@ -64,15 +75,18 @@ def build_confirmation_emails(order_doc):
 	return emails
 
 
-def build_confirmation_messages(order_doc):
+def build_confirmation_messages(order_doc, lines=None):
 	"""SMS confirmation for the customer; empty when no phone is on file."""
-	if not order_doc.customer_phone:
+	phone = (order_doc.customer_phone or "").strip()
+	if not phone:
 		return []
 	venue = frappe.get_cached_doc("Venue", order_doc.venue)
+	lines = _slot_lines(order_doc) if lines is None else lines
 	return [
 		{
-			"receiver_list": [order_doc.customer_phone],
-			"msg": _confirmation_sms(order_doc, venue, _slot_lines(order_doc)),
+			"receiver_list": [phone],
+			"msg": _confirmation_sms(order_doc, venue, lines),
+			"success_msg": False,
 		}
 	]
 

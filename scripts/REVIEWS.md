@@ -1,3 +1,179 @@
+# QA Review — Phase 5.3 SMS Confirmation Channel
+
+**Commit:** `25e3b1a` — feat: implement Phase 5.3 SMS confirmation channel
+**Reviewer:** Senior QA
+**Date:** 2026-07-08
+**Status:** ✅ DONE — shipped; all 4 findings resolved in follow-up (see Resolution).
+
+---
+
+## Scope reviewed
+
+Only the last commit `25e3b1a`: `apna_slot/notifications.py` (channel fan-out: `send_confirmations`
+→ `send_confirmation_emails` + `send_confirmation_sms`, best-effort `_deliver`, new pure
+`build_confirmation_messages` / `_confirmation_sms`), `tests/test_notifications.py` (3 new tests +
+spy renames), `PROGRESS.md`, `specs/phase-5-roadmap-deferred.md` (doc/status only).
+
+## Verification done
+
+- **Tests:** `run-tests --module apna_slot.tests.test_notifications` → **6/6 green** (4 email + 3 SMS,
+  minus 1 recount — module runs 6). Full app `run-tests --app apna_slot` → **60/60 green** — no regression.
+- **`send_sms` contract:** verified against source
+  (`frappe/core/doctype/sms_settings/sms_settings.py:67`) —
+  `send_sms(receiver_list, msg, sender_name="", success_msg=True)`. The payload passes exactly
+  `receiver_list` + `msg` — kwargs match. Standard-API reuse, no bespoke gateway. Correct.
+- **Field audit:** `Booking Order` has `customer_phone` (Data), `total_amount` (Currency),
+  `venue` (Link), `customer_email`; `Venue.venue_name` exists; `_slot_lines` sets `.start`/`.end`
+  so `_confirmation_sms`'s `first.start` / `first.booking_date` resolve. All fields real.
+- **Tests are non-vacuous:** `fixtures.customer()` returns `phone="9999999999"`, mapped to
+  `order.customer_phone` in `public.py:383`. So `test_sms_built_for_customer_with_phone` returns a
+  real 1-message list, and `test_sms_outage_never_raises` actually reaches `_deliver(send_sms, …)`
+  (phone present → loop body runs → patched `send_sms` raises → `_deliver` swallows). Neither passes
+  trivially. `test_no_sms_without_phone` nulls the phone → `[]`. All three exercise the real path.
+- **Idempotency:** `_confirmed_transition` + single `enqueue` are unchanged; SMS rides the same
+  Held→Confirmed edge as email. No double-send introduced. `hooks.py` doc_event target
+  (`on_booking_order_update`) unchanged — only the enqueued function name moved.
+
+## What is correct
+
+- Best-effort per-channel dispatch: `_deliver` wraps each send in `try/except → log_error`, so an
+  email **or** SMS gateway outage never fails an already-paid booking. `test_sms_outage_never_raises`
+  proves the SMS half; the email half is the proven Phase 4 behavior, now shared through one helper.
+- `build_confirmation_messages` is pure/testable and mirrors `build_confirmation_emails`: one
+  customer SMS per order, skipped when no phone on file. Clean OO/reuse shape.
+- No new security surface: bg job, self-scoped to the order's own `customer_phone`; SMS text leaks
+  nothing the customer doesn't already own.
+
+---
+
+## Findings (all non-blocking)
+
+### 1. 🟡 LOW — Unconfigured SMS Settings silently no-ops (and the commit's "caught by `_deliver`" claim is wrong)
+`send_sms` (`sms_settings.py:87-90`) does **not raise** when `sms_gateway_url` is unset — it calls
+`msgprint("Please Update SMS Settings")` and returns `None`. So on a fresh install (the default
+state) every confirmation "sends" an SMS that goes nowhere, with **no exception, no `log_error`, no
+observability**. The PROGRESS/spec deviation note "(unconfigured → caught by `_deliver`)" is
+inaccurate: `_deliver`'s `except` never fires for the unconfigured case; the msgprint is discarded
+in the background job. Behaviorally safe (nothing fails), but an operator gets zero signal that SMS
+is silently dark. **Fix:** either short-circuit when SMS Settings is unconfigured (skip the send +
+log once), or correct the note. Doc/observability, not a crash.
+
+### 2. 🟡 LOW — `_slot_lines` recomputed per channel, and its N+1 `resource_name` lookups are wasted for SMS
+`send_confirmations` builds emails then messages; each builder calls `_slot_lines(order_doc)`
+independently, so the same rows are fetched **twice** per confirmed order. Worse, `_slot_lines`
+resolves `resource_name` via a per-line `frappe.db.get_value("Venue Resource", …)` (N+1) — the SMS
+text uses only `len(lines)`, `first.booking_date`, and `first.start`, so **every resource_name
+lookup on the SMS path is discarded**. Bounded per-order (few slots) and off the request path (bg
+job), so low blast radius — but it's the exact N+1 shape flagged in 5.1 #1 / 5.2 #2. **Fix:** build
+lines once in `send_confirmations` and pass them into both channel builders.
+
+### 3. 🔵 NIT — `send_sms` called with default `success_msg=True`
+On a successful send, `send_via_gateway` fires `frappe.msgprint("SMS sent successfully")` inside the
+background job — harmless (buffered/discarded) but noise. **Fix:** pass `success_msg=False`.
+
+### 4. 🔵 NIT — Whitespace-only phone slips the guard
+`if not order_doc.customer_phone` catches `None`/`""` but not `"   "`; a malformed phone reaches
+`validate_receiver_nos`, which `throw`s → caught + logged by `_deliver` as a "confirmation SMS
+failed" error. Benign (booking unaffected) but logs a spurious error. **Fix:** strip before the guard.
+
+---
+
+## New defects introduced
+
+None blocking. The four items above are LOW/NIT. No regression (60/60), no security or correctness
+defect, no double-send, no crash path on the confirmation flow.
+
+## Verdict
+
+Clean thinnest-slice widening. Confirmations now fan email + SMS over one best-effort dispatcher;
+the once-only Held→Confirmed guarantee is preserved; the new `build_confirmation_messages` is pure
+and genuinely tested (all 3 SMS tests exercise real paths). The only item worth acting on is #1 —
+silent-dark SMS on the default unconfigured install has zero operator signal, and the deviation note
+overstates the safety net. Everything else is efficiency/noise. **Approved.**
+
+---
+
+## Resolution (all findings fixed)
+
+- **#1** — `send_confirmation_sms` now short-circuits through `_sms_configured()`: when SMS Settings
+  has no `sms_gateway_url` it `log_error`s once ("SMS gateway not configured — confirmation SMS
+  skipped") and returns, instead of building/dispatching messages that `send_sms` silently drops.
+  The operator now gets a signal on a dark gateway. New `test_sms_skipped_when_gateway_unconfigured`
+  proves `send_sms` is not called; `test_sms_outage_never_raises` gains a `_sms_configured→True`
+  patch so it still reaches `_deliver` (would otherwise go vacuous).
+- **#2** — `send_confirmations` builds `_slot_lines(order_doc)` **once** and passes the list into
+  both `build_confirmation_emails(order_doc, lines)` and `build_confirmation_messages(order_doc,
+  lines)` (both gained an optional `lines=None` fallback, keeping the unit tests' single-arg calls
+  working). The rows — and their `resource_name` N+1 — are now fetched once per confirmed order, not
+  twice.
+- **#3** — the SMS payload carries `success_msg=False`, so a successful send no longer fires
+  `frappe.msgprint("SMS sent successfully")` inside the background job.
+- **#4** — `build_confirmation_messages` strips the phone before the guard
+  (`(order_doc.customer_phone or "").strip()`), so a whitespace-only phone yields `[]` instead of
+  reaching `validate_receiver_nos` and logging a spurious "confirmation SMS failed" error.
+
+7/7 `test_notifications` green (added the skip test), full app **61/61** green — no regression.
+
+---
+
+# QA Verification — Phase 5.2 Fix Commit `b2c134a`
+
+**Commit:** `b2c134a` — fix: resolve Phase 5.2 QA review findings
+**Reviewer:** Senior QA
+**Date:** 2026-07-08
+**Status:** ✅ PASS — all 6 findings verified fixed; no regression; no new defect. Ship.
+
+---
+
+## Scope reviewed
+
+Only the last commit `b2c134a`: `api/customer.py` (batching + `_first_slot` fallback + drop
+`confirmed_on`), `hooks.py` (`/my` rule), `frontend/src/pages/Browse.vue`, `Confirmation.vue`,
+`MyBookings.vue`, `router.js` (`/my` redirect). REVIEWS.md doc change excluded.
+
+## Verification done
+
+- **Tests:** `run-tests --module apna_slot.tests.test_customer_api` → **4/4 green**. Full app
+  `run-tests --app apna_slot` → **57/57 green** — no regression.
+- **Frontend:** `vite build` → clean, all touched pages compile (Browse, Confirmation, MyBookings).
+- **Int/str key audit (the batching risk):** verified naming empirically —
+  `Venue.name` is **int** (autoincrement, `384`) but the link `Booking Order.venue` returns **str**;
+  `_venue_cards` normalizes **both sides** with `str()` → keys match. `Booking Order.name` is **str**
+  (naming_series `BKO-…`) and `Booking.order` link is **str** → order-grouping keys match with **no**
+  normalization needed. `Venue Resource.name` is **str** (naming_series) and `Booking.resource` link
+  is str → resource keys match. Normalization applied at exactly the one int-named entity; correct.
+- **Test coverage of the risk:** `test_lines_carry_venue_and_resource` asserts `order["venue"]["slug"]`
+  and `order["lines"][0]["resource_name"]` — a key mismatch would null the venue/lines and fail. Passes.
+- **Imports:** `Browse.vue` imports `loadSession, session` from `../publisher` — both exported;
+  `session.authenticated` exists. Valid.
+
+## Finding-by-finding
+
+- **#1 UI entry points** ✅ — Browse header `router-link` gated by `v-if="session.authenticated"`
+  (`loadSession()` on mount); Confirmation link gated by `v-if="order.has_account"`. Story now navigable.
+- **#2 N+1 removed** ✅ — per-order/per-line queries replaced by 3 bulk `get_all(... "in" ...)`
+  (`_venue_cards`, `_lines_by_order`, `_resource_names`), all empty-input guarded; `limit=ORDER_LIMIT (100)`.
+- **#3 line-less order** ✅ — `_first_slot(order, fallback)` returns `min(slots) if slots else fallback`;
+  both call sites pass `now`. Only 2 callers (grep-confirmed). No `min([])` 500.
+- **#4 error state** ✅ — `MyBookings.vue` adds `catch → error.value=true` + red error block.
+- **#5 dead field** ✅ — `confirmed_on` dropped from the order `fields` list.
+- **#6 `/my` route** ✅ — `hooks.py` adds `{"from_route": "/my", "to_route": "v"}`; vue-router adds
+  `/my → /my/bookings` redirect (exact path, order-independent). Bare `/my` no longer 404s.
+
+## New defects introduced
+
+None blocking. Minor nits only: `Browse.vue` `loadSession()` is not awaited, so the "My bookings"
+link flashes in after the session resolves (cosmetic); `venues.get(str(order.venue))` yields `None`
+for a venue-less/deleted-venue order (pre-existing edge, not introduced by this commit).
+
+## Verdict
+
+Clean resolution commit. All 6 findings genuinely fixed — verified by tests, live type audit, and
+build. The int/str normalization is placed precisely where it's needed and nowhere it isn't. No
+regression (57/57), no security or correctness defect. **Approved.**
+
+---
+
 # QA Review — Phase 5.2 Customer "My Bookings"
 
 **Commit:** `a5e98e1` — feat: implement Phase 5.2 customer "My Bookings"
