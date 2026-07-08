@@ -1,18 +1,20 @@
-"""Order confirmation emails.
+"""Order confirmation notifications (email + SMS).
 
-Wired in ``hooks.py`` via ``doc_events`` on Booking Order ``on_update``. Exactly
-one customer email and one publisher email are queued on the transition to
-``Confirmed`` — never on Held/Expired/Cancelled, and never twice.
+Wired in ``hooks.py`` via ``doc_events`` on Booking Order ``on_update``. On the
+transition to ``Confirmed`` — never on Held/Expired/Cancelled, and never twice —
+each channel delivers one message per recipient. Every send is best-effort: an
+outage on one channel must never fail an already-paid booking.
 """
 
 import frappe
+from frappe.core.doctype.sms_settings.sms_settings import send_sms
 from frappe.utils import format_time
 
 
 def on_booking_order_update(doc, method=None):
 	if _confirmed_transition(doc):
 		frappe.enqueue(
-			"apna_slot.notifications.send_confirmation_emails",
+			"apna_slot.notifications.send_confirmations",
 			queue="short",
 			order=doc.name,
 			now=bool(frappe.flags.in_test),
@@ -25,14 +27,29 @@ def _confirmed_transition(doc):
 	return doc.status == "Confirmed" and bool(before) and before.status != "Confirmed"
 
 
-def send_confirmation_emails(order):
+def send_confirmations(order):
+	"""Fan the confirmation out to every channel for one order."""
 	order_doc = frappe.get_doc("Booking Order", order)
+	send_confirmation_emails(order_doc)
+	send_confirmation_sms(order_doc)
+
+
+def send_confirmation_emails(order_doc):
 	for email in build_confirmation_emails(order_doc):
-		# Best-effort: a mail outage must never fail an already-paid booking.
-		try:
-			frappe.sendmail(**email)
-		except Exception:
-			frappe.log_error(title=f"ApnaSlot: confirmation email failed ({order})")
+		_deliver(frappe.sendmail, email, order_doc.name, "email")
+
+
+def send_confirmation_sms(order_doc):
+	for message in build_confirmation_messages(order_doc):
+		_deliver(send_sms, message, order_doc.name, "SMS")
+
+
+def _deliver(send, payload, order, channel):
+	"""Best-effort dispatch: a channel outage never fails a paid booking."""
+	try:
+		send(**payload)
+	except Exception:
+		frappe.log_error(title=f"ApnaSlot: confirmation {channel} failed ({order})")
 
 
 def build_confirmation_emails(order_doc):
@@ -45,6 +62,30 @@ def build_confirmation_emails(order_doc):
 	if venue.publisher:
 		emails.append(_publisher_email(order_doc, venue, lines))
 	return emails
+
+
+def build_confirmation_messages(order_doc):
+	"""SMS confirmation for the customer; empty when no phone is on file."""
+	if not order_doc.customer_phone:
+		return []
+	venue = frappe.get_cached_doc("Venue", order_doc.venue)
+	return [
+		{
+			"receiver_list": [order_doc.customer_phone],
+			"msg": _confirmation_sms(order_doc, venue, _slot_lines(order_doc)),
+		}
+	]
+
+
+def _confirmation_sms(order_doc, venue, lines):
+	first = lines[0] if lines else None
+	when = f"{first.booking_date} {first.start}" if first else "your slot"
+	total = f"{order_doc.total_amount or 0:,.0f}"
+	return (
+		f"Booking confirmed at {venue.venue_name}! "
+		f"{len(lines)} slot(s) from {when}. "
+		f"Total Rs {total}. Order {order_doc.name}"
+	)
 
 
 def _customer_email(order_doc, venue, lines):

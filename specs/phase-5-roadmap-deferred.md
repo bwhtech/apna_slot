@@ -18,7 +18,7 @@ MVP already left open.
 |---|---|---|---|
 | **5.1** | Marketplace browse & search | MVP | ✅ |
 | **5.2** | Customer account area — "My Bookings" | MVP | ✅ |
-| **5.3** | Additional notification channels | Phase 4 email trigger | ⬜ |
+| **5.3** | Additional notification channels | Phase 4 email trigger | ✅ |
 | **5.4** | Real payment gateway | MVP | ⬜ |
 | **5.5** | Customer self-cancellation & refunds | 5.4 | ⬜ |
 | **5.6** | Platform monetization / commission | 5.4 | ⬜ |
@@ -104,7 +104,21 @@ another customer's bookings are never visible (agent-browser e2e).
 
 ---
 
-## 5.3 — Additional notification channels ⬜
+## 5.3 — Additional notification channels ✅
+
+**Shipped (thinnest slice).** SMS confirmation now fans out alongside the Phase 4 email on the
+same Held→Confirmed transition. `notifications.py` gained a channel dispatcher: `on_update`
+enqueues `send_confirmations(order)`, which delivers `send_confirmation_emails` (unchanged) and
+`send_confirmation_sms` through one best-effort `_deliver(send, payload, ...)` helper — a gateway
+outage on either channel is caught + logged and never fails a paid booking. `build_confirmation_
+messages(order_doc)` is pure/testable (mirrors `build_confirmation_emails`): one customer SMS per
+order (skipped when no phone on file), sent via Frappe's standard
+`frappe.core.doctype.sms_settings.sms_settings.send_sms` — reusing the built-in **SMS Settings**
+as provider config instead of a bespoke Settings DocType. Tests: 3 new in `test_notifications.py`
+(SMS built for a customer with a phone, none without, outage never raises) — 60 total green.
+**Deferred to the next widening:** WhatsApp renderer, the pre-slot **reminder** task (idempotent
+`reminder_sent` flag on Booking), the daily **publisher digest**, and the per-venue channel toggle
+(a bespoke Settings DocType is unneeded for the confirmation thread — SMS Settings already gates it).
 
 **Goal.** Extend the Phase 4 email-on-confirm trigger with SMS/WhatsApp confirmations, a
 pre-slot reminder, and a publisher digest — India-common for turf bookings.

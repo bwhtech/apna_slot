@@ -22,7 +22,7 @@ model / mechanisms are in [`specs/00-architecture.md`](specs/00-architecture.md)
 |---|---|---|---|
 | **5.1** | Marketplace browse & search | MVP | ✅ |
 | **5.2** | Customer account area — "My Bookings" | MVP | ✅ |
-| **5.3** | Additional notification channels | Phase 4 email trigger | ⬜ |
+| **5.3** | Additional notification channels | Phase 4 email trigger | ✅ |
 | **5.4** | Real payment gateway | MVP | ⬜ |
 | **5.5** | Customer self-cancellation & refunds | 5.4 | ⬜ |
 | **5.6** | Platform monetization / commission | 5.4 | ⬜ |
@@ -91,6 +91,21 @@ Thinnest thread; validates the spine (slot-lock + server pricing) before widenin
 
 _Newest first. One line per meaningful step (spec committed, phase started/shipped, decisions)._
 
+- **2026-07-08** — Phase 5.3 shipped (thinnest slice) — **SMS confirmation channel**.
+  `notifications.py` now fans confirmations out over channels: `on_update` enqueues
+  `send_confirmations(order)` → `send_confirmation_emails` (unchanged) + `send_confirmation_sms`,
+  each routed through one best-effort `_deliver(send, payload, order, channel)` (a gateway outage
+  is caught + logged, never fails a paid booking — same guarantee as Phase 4 email). New pure
+  `build_confirmation_messages(order_doc)` mirrors `build_confirmation_emails`: one customer SMS per
+  order (empty when no `customer_phone`), delivered via Frappe's standard
+  `frappe.core.doctype.sms_settings.sms_settings.send_sms`. 3 new tests (60 total green): SMS built
+  for a customer with a phone, none without, outage never raises. Deviations: (1) reused the
+  built-in **SMS Settings** as provider config — **no** bespoke Settings DocType (send_sms already
+  gates on it; unconfigured → caught by `_deliver`). (2) SMS goes to the **customer** only for now
+  (publisher keeps email). (3) **Deferred** to the next widening: WhatsApp renderer, the pre-slot
+  **reminder** task (idempotent `reminder_sent` flag), the daily **publisher digest**, and the
+  per-venue channel toggle. (4) enqueued function renamed `send_confirmation_emails` →
+  `send_confirmations`; the `test_notifications` confirm/expire spies patch the new name.
 - **2026-07-08** — Phase 5.2 shipped (thinnest slice) — **customer "My Bookings"**. Backend:
   `api/customer.py::get_my_bookings()` (auth-gated, scoped to `frappe.session.user` via the
   Booking Order `customer` link, Confirmed orders only) returns `{upcoming, past}` split by slot
