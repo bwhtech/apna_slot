@@ -278,7 +278,7 @@ def confirm_payment(payment: str):
 	return {"ok": True, "order": order.name, "status": order.status}
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True)  # nosemgrep: confirmation page reads its own order by id
 def get_order(order: str):
 	"""Safe order summary for the confirmation page (guest-readable)."""
 	doc = frappe.get_doc("Booking Order", order)

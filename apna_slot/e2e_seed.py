@@ -25,7 +25,7 @@ def setup_e2e_data():
 	_make_admin_publisher()
 	venue = _ensure_published_venue()
 	_ensure_resource(venue)
-	frappe.db.commit()
+	frappe.db.commit()  # nosemgrep: seed script run via `bench execute`, must persist
 
 
 def _make_admin_publisher():
