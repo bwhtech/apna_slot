@@ -10,7 +10,10 @@
   "venue",
   "category",
   "status",
-  "sort_order"
+  "sort_order",
+  "schedule_section",
+  "override_schedule",
+  "weekly_availability"
  ],
  "fields": [
   {
@@ -55,6 +58,25 @@
    "fieldname": "sort_order",
    "fieldtype": "Int",
    "label": "Sort Order"
+  },
+  {
+   "fieldname": "schedule_section",
+   "fieldtype": "Section Break",
+   "label": "Schedule"
+  },
+  {
+   "default": "0",
+   "description": "Off: this resource inherits the venue's weekly hours. On: use the hours below.",
+   "fieldname": "override_schedule",
+   "fieldtype": "Check",
+   "label": "Override Venue Schedule"
+  },
+  {
+   "depends_on": "eval:doc.override_schedule",
+   "fieldname": "weekly_availability",
+   "fieldtype": "Table",
+   "label": "Weekly Availability",
+   "options": "Venue Weekly Availability"
   }
  ],
  "index_web_pages_for_search": 1,

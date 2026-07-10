@@ -25,8 +25,10 @@ def get_slots_for(resource, date):
 	per-slot price, midnight-crossing hours, and past-slot exclusion.
 	"""
 	date = getdate(date)
-	venue = _venue_of(resource)
-	hours = _hours_for(venue, date)
+	resource_doc = frappe.get_cached_doc("Venue Resource", resource)
+	venue = frappe.get_cached_doc("Venue", resource_doc.venue)
+	schedule = resource_doc if resource_doc.override_schedule else venue
+	hours = _hours_for(venue, schedule, date)
 	if not hours:
 		return []
 
@@ -43,19 +45,15 @@ def get_slots_for(resource, date):
 	return _drop_past(slots, date)
 
 
-def _venue_of(resource):
-	venue_name = frappe.db.get_value("Venue Resource", resource, "venue")
-	return frappe.get_cached_doc("Venue", venue_name)
-
-
-def _hours_for(venue, date):
+def _hours_for(venue, schedule, date):
 	"""Open/close/duration (minutes) for the date, or ``None`` when closed.
 
-	A same-day exception wins over the weekly template: ``Closed`` shuts the day,
-	``Special Hours`` overrides open/close (keeping the weekday's slot duration).
+	``schedule`` supplies the weekly template (the resource when it overrides, else the
+	venue); exceptions stay venue-level. A same-day exception wins over the template:
+	``Closed`` shuts the day, ``Special Hours`` overrides open/close (keeping the duration).
 	"""
 	exception = _exception_for(venue, date)
-	row = _weekday_row(venue, date)
+	row = _weekday_row(schedule, date)
 	duration = (row.slot_duration_minutes if row else None) or 60
 
 	if exception:
@@ -76,9 +74,9 @@ def _hours(open_time, close_time, duration):
 	return {"open": open_m, "close": close_m, "step": int(duration)}
 
 
-def _weekday_row(venue, date):
+def _weekday_row(schedule, date):
 	weekday = WEEKDAYS[date.weekday()]
-	for row in venue.weekly_availability:
+	for row in schedule.weekly_availability:
 		if row.weekday == weekday:
 			return row
 	return None

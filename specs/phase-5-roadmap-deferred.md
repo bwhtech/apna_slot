@@ -22,7 +22,7 @@ MVP already left open.
 | **5.4** | Real payment gateway | MVP | 🔄 |
 | **5.5** | Customer self-cancellation & refunds | 5.4 | 🔄 |
 | **5.6** | Platform monetization / commission | 5.4 | 🔄 |
-| **5.7** | Per-resource custom schedules | MVP | ⬜ |
+| **5.7** | Per-resource custom schedules | MVP | 🔄 |
 | **5.8** | Operational hardening | as needed | ⬜ |
 
 ---
@@ -277,7 +277,21 @@ net earnings and payout balance (unit + agent-browser e2e).
 
 ---
 
-## 5.7 — Per-resource custom schedules ⬜
+## 5.7 — Per-resource custom schedules 🔄
+
+**Shipped (thinnest slice).** Resource-level **weekly-hours override**, the tracer bullet. Venue
+Resource gains an `override_schedule` (Check, default 0 → inherit) and its own `weekly_availability`
+table (reusing the `Venue Weekly Availability` child), shown only when the override is on.
+`VenueResource.validate` seeds 7 inheriting weekday rows the first time the override is switched on,
+mirroring the venue seed. `engine/slots.get_slots_for` resolves the schedule source
+(`resource_doc if resource_doc.override_schedule else venue`) and threads it through
+`_hours_for`/`_weekday_row`; exceptions + pricing stay venue-level for this slice. Backward-
+compatible — default off means every existing resource inherits the venue unchanged. Tests: 3 new
+in `test_slots.py` (inherits by default, override uses its own hours, siblings resolve
+independently) — 82 total green. **Deferred to the next widening:** per-resource exceptions +
+pricing override (duplicate those child tables onto the resource, resolve resource-first in
+`engine/pricing`), and the publisher-SPA resource-editor "Override venue schedule" toggle (the
+field is Desk-editable today).
 
 **Goal.** Let a resource **override** the venue's weekly template, exceptions, or pricing (e.g.
 a premium court with different hours/price). MVP shares availability + pricing at venue level.

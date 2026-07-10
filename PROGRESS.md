@@ -26,7 +26,7 @@ model / mechanisms are in [`specs/00-architecture.md`](specs/00-architecture.md)
 | **5.4** | Real payment gateway | MVP | 🔄 |
 | **5.5** | Customer self-cancellation & refunds | 5.4 | 🔄 |
 | **5.6** | Platform monetization / commission | 5.4 | 🔄 |
-| **5.7** | Per-resource custom schedules | MVP | ⬜ |
+| **5.7** | Per-resource custom schedules | MVP | 🔄 |
 | **5.8** | Operational hardening | as needed | ⬜ |
 
 ---
@@ -91,6 +91,20 @@ Thinnest thread; validates the spine (slot-lock + server pricing) before widenin
 
 _Newest first. One line per meaningful step (spec committed, phase started/shipped, decisions)._
 
+- **2026-07-10** — Phase 5.7 started (thinnest slice) — **per-resource weekly-hours override**.
+  Venue Resource gains an `override_schedule` (Check, default 0 → inherit) + its own
+  `weekly_availability` table (reuses the `Venue Weekly Availability` child), revealed only when
+  the override is on. `VenueResource.validate` seeds 7 inheriting weekday rows the first time the
+  override is switched on (mirrors the venue seed), so an operator gets an editable starting point.
+  `engine/slots.get_slots_for` now loads the resource doc and picks the schedule source —
+  `resource_doc if resource_doc.override_schedule else venue` — threading it through `_hours_for`
+  /`_weekday_row`; **exceptions and pricing stay venue-level for this slice** (only the weekly
+  window overrides). Backward-compatible: with the default off every resource inherits the venue,
+  so existing venues are byte-for-byte unchanged. 3 new tests in `test_slots.py` (inherits by
+  default, override uses its own hours, sibling resources resolve independently) — full app
+  **82/82** green. **Deferred to the next widening:** per-resource exceptions + pricing override,
+  and the publisher-SPA resource-editor "Override venue schedule" toggle (the field is
+  Desk-editable today; the Vue resource editor still edits venue-level only).
 - **2026-07-09** — Phase 5.6 started (thinnest slice) — **commission split on confirmed payment**.
   New `ApnaSlot Settings` single holds a `commission_rate` (Percent, default 0 → publisher keeps
   everything, i.e. MVP behaviour until an operator opts in). `engine/commission.py::split(amount,

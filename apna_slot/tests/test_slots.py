@@ -49,6 +49,31 @@ class TestSlots(IntegrationTestCase):
 		self.assertEqual([s["start"] for s in slots], ["22:00:00", "23:00:00", "00:00:00"])
 		self.assertEqual(slots[-1]["end"], "01:00:00")
 
+	def test_resource_inherits_venue_schedule_by_default(self):
+		# override_schedule off → same window as the venue (09–12, 3 slots).
+		self.assertEqual(len(get_slots_for(self.resource, self.date)), 3)
+
+	def test_overriding_resource_uses_its_own_hours(self):
+		self._override_hours(self.resource, "10:00:00", "12:00:00")
+		slots = get_slots_for(self.resource, self.date)
+		self.assertEqual([s["start"] for s in slots], ["10:00:00", "11:00:00"])
+
+	def test_sibling_resources_resolve_independently(self):
+		sibling = make_resource(self.venue)
+		self._override_hours(sibling, "10:00:00", "12:00:00")
+		# The inheriting resource keeps the venue's 3 slots; the override gets 2.
+		self.assertEqual(len(get_slots_for(self.resource, self.date)), 3)
+		self.assertEqual(len(get_slots_for(sibling, self.date)), 2)
+
+	def _override_hours(self, resource, open_time, close_time):
+		doc = frappe.get_doc("Venue Resource", resource)
+		doc.override_schedule = 1
+		doc.save(ignore_permissions=True)  # seeds inheriting weekday rows
+		for row in doc.weekly_availability:
+			row.open_time = open_time
+			row.close_time = close_time
+		doc.save(ignore_permissions=True)
+
 	def _add_exception(self, exception_type, open_time=None, close_time=None):
 		venue = frappe.get_doc("Venue", self.venue)
 		venue.append(
